@@ -142,10 +142,13 @@ private val NOT_A_NAME_START = Regex(
         "um|uma|dois|duas|tres|quatro|cinco|seis|dez|meia|so (?:um|uma|o|a|quero|queria|olhando)|me (?:ve|da|manda|traz|ajuda)|" +
         "manda (?:um|uma|dois|duas|o|a|ai|pra|cardapio)|mandar|vou|traz|trazer|comprar|pegar|buscar|retirar|posso|" +
         "estou|estao|entregam|entregar|faz|fazem|vende|vendem|passa|passam|fica|ficam|ainda|ate|deixa|espera|voces?|vcs?|" +
-        "quanto|qual|quando|onde|que|como|aceitam?|precos?|valor|valores|endereco|localizacao|atendimento|cartao|debito|credito|chave pix|dinheiro|troco|frete|taxa|delivery|avenida|bairro|" +
+        "quanto|qual|quando|onde|que|como|aceitam?|precos?|valor|valores|endereco|localizacao|atendimento|cartao|debito|credito|chave pix|dinheiro|troco|frete|taxa|delivery|avenida|bairro|travessa|pago|sao|na verdade|" +
         "abre|abrem|funciona|desculpa|esqueci|eae|fala (?:ai|mano|irmao|chefe|parceiro|amigo|meu)|(?:amigo|amiga|chefe|patrao|moco) \\S+|alguem|alo|" +
         "acabou|faltou|falta|troca|trocar|urgente|preciso|salve|tudo|beleza|blz|vlw|oi{2,}|opa{2,}|k{3,}|ta)\\b",
 )
+
+/** "Rua das Flores", sem o til: "Ruã da Silva" é gente. */
+private val STREET_NOT_NAME = Regex("(?i)^rua\\s+\\S")
 
 /** Pergunta no meio do texto com "tem" seguido de produto ("Carlos tem gelo"); não alcança nomes como "Carlos" ou "Temer". */
 private val HAS_PRODUCT_REGEX = Regex("\\btem\\s+(?:cervejas?|bebidas?|$PRODUCT_WORDS)\\b")
@@ -377,6 +380,7 @@ internal fun parseOrderClientName(text: String): String? {
     }
     if (WISH_REGEX.containsMatchIn(normalized) ||
         NOT_A_NAME_START.containsMatchIn(normalized) ||
+        STREET_NOT_NAME.containsMatchIn(parsed) ||
         HAS_PRODUCT_REGEX.containsMatchIn(normalized)
     ) {
         return null

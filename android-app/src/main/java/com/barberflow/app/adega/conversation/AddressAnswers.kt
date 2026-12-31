@@ -47,6 +47,30 @@ internal fun writtenNeighborhood(text: String, ctx: OrderTurnContext): Neighborh
 internal fun looksLikeAddress(text: String): Boolean =
     '?' !in text && text.length in ADDRESS_MIN_LEN..ADDRESS_MAX_LEN && STREET.matches(plainAnswer(text))
 
+private val PLACE_START = Regex(
+    "^(?:(?:e|eh|fica|moro|na|no|aqui) )*(?:rua|r|av|avenida|travessa|tv|alameda|praca|rodovia|estrada|beco|viela|quadra|qd|servidao|condominio|cond|" +
+        "sitio|chacara|fazenda|casa|apto?|apartamento|bloco|lote|km|vila|residencial|predio|edificio)\\b",
+)
+private val QUESTION_START = Regex("^(?:e |mas )?(?:quanto|qual|quais|voces?|vcs?|tem|aceitam?|pode|posso|da|como|quando|que|onde|demora|cade)\\b")
+
+/** Desistência é frase curta; numa descrição longa de lugar, "não consigo" é outra coisa. */
+private const val MAX_GIVING_UP_WORDS = 7
+
+/** "Cancelar", "não quero mais": desiste, em vez de dizer onde mora. "Rua da Cancela, 10" e "Fazenda Cancela" são lugares. */
+internal fun givesUpAtAddress(text: String): Boolean {
+    val plain = plainAnswer(text)
+    return !PLACE_START.containsMatchIn(plain) && plain.split(' ').size <= MAX_GIVING_UP_WORDS && givesUp(text)
+}
+
+/** Desistência, correção do pedido ou pergunta: nada disso é a rua. Na dúvida, `false`, e vale como endereço. */
+internal fun isNotAnAddress(text: String, ctx: OrderTurnContext): Boolean {
+    if (ctx.sellsAlcohol) return false
+    val plain = plainAnswer(text)
+    if (PLACE_START.containsMatchIn(plain)) return false
+    return givesUpAtAddress(text) || correctedNumber(text) != null || parseQuickOrder(text, ctx) != null ||
+        ('?' in text && QUESTION_START.containsMatchIn(plain))
+}
+
 /** O bairro dito dentro do endereço ("Rua A, 10, Centro"): só um pedaço que seja o nome inteiro de um bairro da loja, e um bairro só. */
 internal fun neighborhoodInside(address: String, ctx: OrderTurnContext): Neighborhood? =
     ADDRESS_SPLIT.split(address).drop(1).mapNotNull { writtenNeighborhood(it, ctx) }.filterNot { it.isPickup }.distinctBy { it.id }.singleOrNull()

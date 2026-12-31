@@ -235,6 +235,11 @@ class OrderStateMachine(
             // "Vai demorar?" sem pedido em andamento quer saber o prazo; "já saiu?" quer saber do pedido.
             val aboutOrder = latestOpenOrder(ctx.openOrders) != null || (arrival && "demor" !in normalized)
             if (!ordering && aboutOrder && (arrival || asksDeliveryTime(input.text))) return handleStatus(live, ctx)
+            // "Quero cancelar" sem nada sendo montado fala do pedido já feito: o robô não cancela, e o gás sai se ninguém avisar a loja.
+            if (!ctx.sellsAlcohol && !ordering && live.cart.isEmpty() && ctx.openOrders.isNotEmpty() && talksOfCanceling(input.text)) {
+                val numbers = openOrdersNewestFirst(ctx.openOrders).take(STATUS_MAX_ORDERS_SHOWN).map { it.orderNumber }
+                return sideAnswer(live, SideNote.OrderStillOn(numbers), ctx)
+            }
             sideNoteFor(live, input.text, arrival, ctx)?.let { return sideAnswer(live, it, ctx) }
         }
 
@@ -266,6 +271,7 @@ class OrderStateMachine(
         // A tela do passo atual não chegou: nada do que o cliente mandou escolhe, grava ou conta erro. Comandos, mídia e tempo
         // esgotado já passaram acima; com a loja fechada só os passos que rodam mesmo fechada são reapresentados.
         if (screenLost && (ctx.storeStatus.open || state.step.runsWithStoreClosed())) {
+            if (ctx.storeStatus.open) orderBeforeTheScreen(state, input.text, ctx)?.let { return it }
             return representScreen(state, ctx)
         }
 
@@ -322,7 +328,8 @@ class OrderStateMachine(
             // "Boa Vista" é bairro, não "boa": a resposta escrita se lê antes de tirar o cumprimento.
             OrderStep.CART -> (if (ctx.sellsAlcohol) null else cartWords(state, input, normalized, ctx)) ?: handleCart(state, named, normalized, ctx)
             OrderStep.QUANTITY -> handleQuantity(state, input, normalized, ctx)
-            OrderStep.RETURNABLE_BOTTLE -> OrderCheckout.handleReturnableBottle(state, input, normalized, ctx)
+            OrderStep.RETURNABLE_BOTTLE -> changeOrder(state, input.text, ctx, unseen = false, adding(ctx))
+                ?: OrderCheckout.handleReturnableBottle(state, input, normalized, ctx)
             OrderStep.REPEAT_ADDRESS -> OrderCheckout.handleRepeatAddress(state, input, ctx)
             OrderStep.ADDRESS_CHOICE -> OrderCheckout.handleAddressChoice(state, input, normalized, ctx)
             OrderStep.NEIGHBORHOOD -> OrderCheckout.handleNeighborhood(state, input, normalized, ctx)
@@ -366,14 +373,26 @@ class OrderStateMachine(
         return !talk.isAll() && !onlyTalksOfLeak(text) && asksForAProduct(withoutGreeting(OrderInput(text), talk).text, ctx)
     }
 
+    /** O balão seguinte ("e uma água"), escrito antes de a resposta do primeiro sair; `null` = não muda o pedido. */
+    internal fun orderBeforeTheScreen(state: OrderConversationState, text: String, ctx: OrderTurnContext): OrderDecision.Reply? =
+        changeOrder(state, text, ctx, unseen = true, adding(ctx))
+
+    /** O pedido que fica guardado até o cliente dizer o nome, com o balão [text] somado; `null` = nada a guardar. */
+    internal fun requestBeforeName(state: OrderConversationState, text: String, ctx: OrderTurnContext): String? {
+        val first = state.firstRequest
+        val corrects = !ctx.sellsAlcohol && first != null && correctedNumber(text) != null
+        if (!corrects && !isRequest(text, ctx)) return null
+        return (if (first == null) text else mergedRequest(first, text, MAX_REQUEST_LENGTH, ctx))?.take(MAX_REQUEST_LENGTH)
+    }
+
     /** Quantidade escrita junto do pedido, tratada como se o cliente a tivesse mandado em seguida. */
     private fun adding(ctx: OrderTurnContext): (OrderConversationState, Int) -> OrderDecision.Reply =
         { next, quantity -> handleQuantity(next, OrderInput("$quantity"), "$quantity", ctx) }
 
     /** Quem ainda não disse o nome já pediu: guarda o pedido para depois dele. */
     private fun OrderDecision.Reply.rememberingRequest(text: String, ctx: OrderTurnContext): OrderDecision.Reply =
-        if (next.step == OrderStep.ASK_NAME && isRequest(text, ctx)) {
-            copy(next = next.copy(firstRequest = text.take(MAX_REQUEST_LENGTH)))
+        if (next.step == OrderStep.ASK_NAME) {
+            requestBeforeName(next, text, ctx)?.let { copy(next = next.copy(firstRequest = it)) } ?: this
         } else {
             this
         }
@@ -393,7 +412,10 @@ class OrderStateMachine(
         mentionsGasVoucher(text) -> {
             val choosing = state.step == OrderStep.PAYMENT && "pay:${PaymentMethod.GAS_VOUCHER.name}" in state.menu &&
                 parseWrittenPayment(text)?.method == PaymentMethod.GAS_VOUCHER
-            if (choosing) null else SideNote.Voucher(ctx.settings.accepts(PaymentMethod.GAS_VOUCHER) && sellsVoucherGas(ctx))
+            if (choosing) null else SideNote.Voucher(
+                accepted = ctx.settings.accepts(PaymentMethod.GAS_VOUCHER) && sellsVoucherGas(ctx),
+                firstOrderOnPix = ctx.settings.newNumberPixFirst && ctx.isNewCustomer,
+            )
         }
         arrival || asksDeliveryTime(text) -> SideNote.DeliveryTime(ctx.settings.estimatedDeliveryLabel)
         state.step in CHECKOUT_STEPS && !ctx.sellsAlcohol && asksPrice(text) ->
@@ -1798,6 +1820,7 @@ class OrderStateMachine(
             val rawQty = parseQuantity(input.text) ?: writtenQuantity(input.text, offer.goods.kind)
             val qtyOverflow = rawQty == null && isQuantityOverflow(input.text)
             if (rawQty == null && !qtyOverflow) {
+                changeOrder(state, input.text, ctx, unseen = false, adding(ctx))?.let { return it }
                 quickOrder(state, input.text, ctx, adding(ctx))?.let { return it }
                 val nextInvalid = state.invalidCount + 1
                 if (nextInvalid >= 3) {

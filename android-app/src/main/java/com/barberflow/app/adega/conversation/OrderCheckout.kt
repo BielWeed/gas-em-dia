@@ -935,6 +935,7 @@ internal object OrderCheckout {
         }
         val chosen = activeNeighborhood(ctx, state.neighborhoodId)
         if (chosen?.isPickup == true) return selectPickup(state, chosen, ctx)
+        if (isNotAnAddress(input.text, ctx)) return askAddressAgain(state, input.text, ctx)
         val cleaned = withoutNeighborhoodAtEnd(input.text.trim().replace(WHITESPACE_COLLAPSE, " "), chosen?.name)
         if (cleaned.length !in ADDRESS_MIN_LEN..ADDRESS_MAX_LEN) {
             return invalidFreeText(state, OrderReply.AddressInvalid, ctx)
@@ -963,6 +964,7 @@ internal object OrderCheckout {
             return openNeighborhoods(state, ctx, page = 0, afterLocation = true)
         }
         activeNeighborhood(ctx, state.neighborhoodId)?.takeIf { it.isPickup }?.let { return selectPickup(state, it, ctx) }
+        if (isNotAnAddress(input.text, ctx)) return askAddressAgain(state, input.text, ctx)
         val cleaned = input.text.trim().replace(WHITESPACE_COLLAPSE, " ")
         if (cleaned.length !in COMPLEMENT_MIN_LEN..COMPLEMENT_MAX_LEN) {
             return invalidFreeText(state, OrderReply.AddressInvalid, ctx)
@@ -979,6 +981,17 @@ internal object OrderCheckout {
             softErrorCount = 0,
         )
         return proceedAfterAddressEntry(next, ctx)
+    }
+
+    /** "Cancelar" ou "quero 2 gás" no lugar da rua: não grava, diz que não entendeu (ou que nada foi pedido) e pergunta de novo. */
+    private fun askAddressAgain(state: OrderConversationState, text: String, ctx: OrderTurnContext): OrderDecision.Reply =
+        invalidForCurrentStep(state, ctx).explainingGivingUp(state.step, givesUpAtAddress(text), ctx)
+
+    /** Quem desiste não pode ver só as opções de seguir ("1 Confirmar pedido"). Continua contando como não entendida. */
+    private fun OrderDecision.Reply.explainingGivingUp(step: OrderStep, givingUp: Boolean, ctx: OrderTurnContext): OrderDecision.Reply {
+        val options = reply as? OrderReply.InvalidInput
+        if (options == null || next.step != step || !givingUp) return this
+        return copy(reply = options.copy(givingUp = true, hasOpenOrder = ctx.openOrders.isNotEmpty()))
     }
 
     private fun proceedAfterAddressEntry(state: OrderConversationState, ctx: OrderTurnContext): OrderDecision.Reply {
@@ -1108,7 +1121,7 @@ internal object OrderCheckout {
         val choice = parseMenuNumber(input.text)
         val written = if (choice == null) parseWrittenPayment(input.text) else null
         val token = (if (choice != null) state.menu.getOrNull(choice - 1) else written?.let { "pay:${it.method.name}" }?.takeIf { it in state.menu })
-            ?: return invalidForCurrentStep(state, ctx)
+            ?: return invalidForCurrentStep(state, ctx).explainingGivingUp(OrderStep.PAYMENT, !ctx.sellsAlcohol && givesUpAtAddress(input.text), ctx)
         val pixOnly = ctx.settings.newNumberPixFirst && ctx.isNewCustomer
         return when (token) {
             "pay:PIX" -> {
@@ -1440,15 +1453,7 @@ internal object OrderCheckout {
                 }
             }
 
-            else -> invalidForCurrentStep(state, ctx).let { again ->
-                // Quem desiste não pode ver só "1 Confirmar pedido". Continua contando como não entendida.
-                val options = again.reply as? OrderReply.InvalidInput
-                if (options == null || again.next.step != OrderStep.REVIEW || !givesUp(input.text)) {
-                    again
-                } else {
-                    again.copy(reply = options.copy(givingUp = true, hasOpenOrder = ctx.openOrders.isNotEmpty()))
-                }
-            }
+            else -> invalidForCurrentStep(state, ctx).explainingGivingUp(OrderStep.REVIEW, givesUp(input.text), ctx)
         }
     }
 

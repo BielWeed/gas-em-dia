@@ -75,6 +75,11 @@ internal fun asksCredit(text: String): Boolean = CREDIT.containsMatchIn(plain(te
 internal fun mentionsGasVoucher(text: String): Boolean =
     VOUCHER.containsMatchIn(plain(text)) && ('?' in text || goodsWords(text).none { it == "nao" || it == "sem" })
 
+private val CANCELING = listOf("cancel", "desist")
+
+/** "Quero cancelar", "cancela o gás", "desisti". */
+internal fun talksOfCanceling(text: String): Boolean = goodsWords(text).any { word -> CANCELING.any(word::startsWith) }
+
 // ---------- pagamento escrito ----------
 
 /** O que o cliente escreveu na pergunta do pagamento. [change] nulo = não falou de troco. */

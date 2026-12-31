@@ -44,6 +44,24 @@ internal class GasPhone(
         last.reply.orEmpty()
     }
 
+    /** Manda [text] enquanto a resposta anterior do robô ainda não saiu. */
+    fun burst(text: String): String = runBlocking {
+        now += 2_000L
+        last = runner.executeWithSession(
+            stored = store.load("conversa"),
+            conversationId = "conversa",
+            clientId = "cliente",
+            input = OrderInput(text, MediaKind.TEXT),
+            now = now,
+            withEmojis = withEmojis,
+            timeoutMinutes = 30,
+            reviewUndelivered = false,
+            screenUndelivered = true,
+        )
+        store.save("conversa", "cliente", last.state, now)
+        last.reply.orEmpty()
+    }
+
     fun all(vararg texts: String): String = texts.map { say(it) }.last()
 
     /** Cliente com nome já dito, parado depois do primeiro cumprimento. */

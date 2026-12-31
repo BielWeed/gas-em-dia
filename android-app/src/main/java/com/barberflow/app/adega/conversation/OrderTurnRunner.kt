@@ -124,6 +124,21 @@ class OrderTurnRunner(
         buildContext(clientId, OrderStep.MAIN_MENU, now, withEmojis = false, timedOut = false, reviewUndelivered = false),
     )
 
+    /** [OrderStateMachine.orderBeforeTheScreen] com o cardápio de agora: o balão muda o pedido que ainda não foi respondido? */
+    internal suspend fun changesTheOrder(clientId: String, state: OrderConversationState, text: String, now: Long): Boolean =
+        machine.orderBeforeTheScreen(state, text, contextOf(clientId, state, now)) != null
+
+    /** [OrderStateMachine.requestBeforeName] com o cardápio de agora. */
+    internal suspend fun requestBeforeName(clientId: String, state: OrderConversationState, text: String, now: Long): String? =
+        machine.requestBeforeName(state, text, contextOf(clientId, state, now))
+
+    /** O texto não pode ser parte do endereço ("cancelar", "na verdade são dois")? */
+    internal suspend fun cannotBeAddress(clientId: String, state: OrderConversationState, text: String, now: Long): Boolean =
+        isNotAnAddress(text, contextOf(clientId, state, now))
+
+    private suspend fun contextOf(clientId: String, state: OrderConversationState, now: Long): OrderTurnContext =
+        buildContext(clientId, state.step, now, withEmojis = false, timedOut = false, reviewUndelivered = false)
+
     suspend fun run(
         conversationId: String,
         clientId: String,

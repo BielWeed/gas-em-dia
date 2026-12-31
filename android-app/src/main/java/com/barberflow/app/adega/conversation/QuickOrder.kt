@@ -24,6 +24,8 @@ internal sealed interface QuickOrder {
 }
 
 private val SPLIT = Regex("[,;+\\n.!]+|\\s+(?:e|mais)\\s+", RegexOption.IGNORE_CASE)
+/** "Mais um gás", "e mais 2 águas". */
+private val LEADING_MORE = Regex("^\\s*(?:e\\s+)?mais\\s+(?=\\S)", RegexOption.IGNORE_CASE)
 private val POLITE = setOf(
     "me", "ve", "veja", "ver", "ve", "manda", "mandar", "mande", "mandem", "traz", "traga", "trazer", "tras", "quero", "queria", "querendo", "gostaria",
     "preciso", "precisando", "precisava", "tem", "teria", "vende", "vendem", "voces", "voce", "vcs", "vc", "eu", "de", "do", "da", "dos", "das", "o", "a", "os",
@@ -51,13 +53,52 @@ private val WATER = setOf("agua", "aguas", "mineral", "galao", "galoes", "garraf
 /** "Quanto tá o gás?", "preço da água": pergunta de preço, que mostra os dois valores e não põe nada no pedido. */
 internal fun asksPrice(text: String): Boolean = goodsWords(text).any { it in PRICE_MARK }
 
+private val HOURS = setOf("h", "hs", "hr", "hrs", "hora", "horas")
+private val DAY_PARTS = setOf("tarde", "noite", "manha", "madrugada")
+private val BEFORE_TIME = setOf("as", "pelas", "dia", "casa", "numero")
+
+/** "Às 3 da tarde", "pra dia 2", "na casa 3", "15h": o número não é quantidade nem tamanho. "Bom dia 2 gás" e "as 2 águas" são. */
+private fun withoutTimeAndHouse(words: List<String>): List<String> {
+    fun isNumber(at: Int) = words.getOrNull(at)?.let { AMOUNTS[it] ?: it.toIntOrNull() } != null
+
+    /** Onde acaba a hora ou o endereço que começa no número em [at]; o próprio [at] = é um número comum. */
+    fun endOf(at: Int, introduced: Boolean): Int {
+        // "15:30".
+        var end = if (introduced && isNumber(at + 1)) at + 2 else at + 1
+        val hours = words.getOrNull(end) in HOURS
+        if (hours) end += if (isNumber(end + 1) && words[end + 1].length == 2) 2 else 1
+        val partOfDay = words.getOrNull(end) in setOf("da", "de") && words.getOrNull(end + 1) in DAY_PARTS
+        val next = words.getOrNull(end)
+        return when {
+            partOfDay -> end + 2
+            hours -> end
+            introduced && (next == null || (next in POLITE && next != "x")) -> end
+            else -> at
+        }
+    }
+    val kept = mutableListOf<String>()
+    var i = 0
+    while (i < words.size) {
+        val introduced = words[i] in BEFORE_TIME && isNumber(i + 1)
+        val number = if (introduced) i + 1 else i
+        val end = if (isNumber(number)) endOf(number, introduced) else number
+        if (end > number) {
+            i = end
+        } else {
+            kept += words[i]
+            i++
+        }
+    }
+    return kept
+}
+
 private class Part(val kind: GoodsKind?, val size: Int?, val quantity: Int?, val swap: Boolean, val nameWords: List<String>)
 
 internal fun parseQuickOrder(text: String, ctx: OrderTurnContext): QuickOrder? {
     if (parseMenuNumber(text) != null || text.length > 160) return null
     val price = asksPrice(text)
-    val parts = SPLIT.split(text).mapNotNull { piece ->
-        val words = goodsWords(piece)
+    val parts = SPLIT.split(LEADING_MORE.replace(text, "")).mapNotNull { piece ->
+        val words = withoutTimeAndHouse(goodsWords(piece))
         if (words.isEmpty()) return@mapNotNull null
         val said = words.filterNot { it in POLITE || (price && it in ASKS_PRICE) }
         if (said.isEmpty()) return@mapNotNull null
@@ -189,10 +230,23 @@ private fun resolve(part: Part, ctx: OrderTurnContext): Wanted? {
 /** Só a quantidade, escrita: "dois", "quero 2", "2 botijões". Fala de outro tamanho ou produto = `null`. */
 internal fun writtenQuantity(text: String, kind: GoodsKind): Int? {
     if ('?' in text || NOT_WHOLE.containsMatchIn(text)) return null
-    val said = goodsWords(text).filterNot { it in POLITE || it == "so" || it == "apenas" }
+    val words = withoutTimeAndHouse(goodsWords(text))
+    // "O de 13" é o tamanho do botijão, não treze botijões.
+    if (words.indices.any { i -> words[i] == "de" && words.getOrNull(i + 1)?.toIntOrNull() in COMMON_SIZES }) return null
+    val said = words.filterNot { it in POLITE || it == "so" || it == "apenas" }
     val part = (if (said.isEmpty()) null else partOf(said)) ?: return null
     if (part.nameWords.isNotEmpty() || part.size != null || (part.kind != null && part.kind != kind)) return null
     return part.quantity
+}
+
+/** O tipo que o texto cita ("2 gás", "são 3 galões"); `null` = nenhum. */
+internal fun writtenKind(text: String): GoodsKind? {
+    val words = goodsWords(text)
+    return when {
+        words.any { it in GAS || it == "p" } -> GoodsKind.GAS
+        words.any { it in WATER } -> GoodsKind.WATER
+        else -> null
+    }
 }
 
 /**
@@ -217,7 +271,7 @@ internal fun quickOrder(
             val reply = list.reply
             if (reply is OrderReply.ChooseProduct) list.copy(reply = reply.copy(outOfStockItem = parsed.name)) else return null
         }
-        is QuickOrder.Items -> quickItems(base, parsed.items, asksPrice(text), fromStart, ctx, add) ?: return null
+        is QuickOrder.Items -> quickItems(base, parsed.items, asksPrice(text), saysMore(text), fromStart, ctx, add) ?: return null
     }
     if (shown.next.step == OrderStep.HANDOFF) return shown
     val counted = shown.copy(next = shown.next.copy(softErrorCount = maxOf(weight, shown.next.softErrorCount))).asRebuiltMenu()
@@ -228,6 +282,7 @@ private fun quickItems(
     base: OrderConversationState,
     items: List<WantedItem>,
     price: Boolean,
+    more: Boolean,
     fromStart: Boolean,
     ctx: OrderTurnContext,
     add: (OrderConversationState, Int) -> OrderDecision.Reply,
@@ -236,6 +291,7 @@ private fun quickItems(
     val only = items.singleOrNull()
     // Sem quantidade, pergunta de preço, ou item que já está no pedido (mensagem reenviada não soma de novo): só pergunta quantos.
     if (only != null && (only.quantity == null || price || inCart.isNotEmpty())) {
+        if (inCart.isNotEmpty() && !price && !more) return askTotal(base, only.offer, ctx)
         val asked = openQuantityForOffer(base, ctx, only.offer)
         val question = asked.reply
         return when {
@@ -245,7 +301,46 @@ private fun quickItems(
         }
     }
     if (price || inCart.isNotEmpty()) return null
+    return addItems(base, items, fromStart, ctx, add)
+}
 
+/** O item já está no pedido: o número que vier é o total, como em "Mudar quantidade", e não soma. */
+private fun askTotal(base: OrderConversationState, offer: MenuOffer, ctx: OrderTurnContext): OrderDecision.Reply? {
+    val line = base.cart.firstOrNull { it.productId == offer.product.id && it.variantId == offer.variant.id && it.temperature == offer.temperature }
+        ?: return null
+    // "Mudar quantidade" vale para o último item: o que ele citou passa a ser o último.
+    val (same, others) = base.cart.partition { it.sameItemAs(line) }
+    val cart = others + same
+    return OrderDecision.Reply(
+        next = base.copy(
+            step = OrderStep.QUANTITY,
+            cart = cart,
+            selectedProductId = null,
+            selectedVariantId = null,
+            selectedTemperature = null,
+            reviewedTotalCents = null,
+            menu = emptyList(),
+            page = 0,
+            invalidCount = 0,
+            mediaCount = 0,
+            softErrorCount = 0,
+        ),
+        reply = OrderReply.AskQuantity(
+            line.label,
+            remainingStock = remainingStockForVariant(cart, line.variantId, offer.variant.stockCount, excludeLastLine = true),
+            alreadyInOrder = cart.quantityOf(line),
+        ),
+    )
+}
+
+/** Põe [items] no pedido, um a um, e segue para a pergunta do vazio ou o carrinho. */
+internal fun addItems(
+    base: OrderConversationState,
+    items: List<WantedItem>,
+    fromStart: Boolean,
+    ctx: OrderTurnContext,
+    add: (OrderConversationState, Int) -> OrderDecision.Reply,
+): OrderDecision.Reply {
     var state = base
     var refused: WantedItem? = null
     for (item in items) {

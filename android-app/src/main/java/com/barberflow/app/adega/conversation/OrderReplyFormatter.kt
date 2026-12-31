@@ -171,9 +171,11 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
                     joinBands(priceLines(offer), reply.remainingStock?.let { "${prefix("📦 ")}Restam *$it*." }.orEmpty())
                 }
             } else {
-                "${picture(products.ofLabel(reply.itemLabel))}Quantas unidades de *${safe(reply.itemLabel)}* você quer?$stockSuffix"
+                val again = reply.alreadyInOrder?.let { "Seu pedido já tem *$it*. " }.orEmpty()
+                val total = if (reply.alreadyInOrder != null) " ao todo" else ""
+                "${picture(products.ofLabel(reply.itemLabel))}${again}Quantas unidades de *${safe(reply.itemLabel)}* você quer$total?$stockSuffix"
             }
-            joinBlocks(header, options(reply))
+            joinBlocks(enteredText(reply.entered), header, options(reply))
         }
 
         OrderReply.QuantityInvalid -> joinBlocks(
@@ -213,7 +215,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
             options(reply),
         )
 
-        is OrderReply.AskBottleReturn -> bottleQuestion(reply)
+        is OrderReply.AskBottleReturn -> joinBlocks(enteredText(reply.entered), bottleQuestion(reply))
 
         is OrderReply.AddressChoice -> joinBlocks(
             "${prefix("🛵 ")}*Entregar no mesmo endereço?*\n${reply.savedAddress}, ${reply.neighborhood}\n" +
@@ -427,7 +429,11 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
 
         is OrderReply.WithPrivacyNotice -> joinBlocks(format(reply.inner), prefix("🔒 ") + PRIVACY_NOTICE)
 
-        is OrderReply.WithSideNote -> joinBlocks(sideNoteText(reply.note), format(reply.inner))
+        is OrderReply.WithSideNote -> {
+            // Quem quer cancelar não é recebido com "que bom te ver por aqui".
+            val onlyOptions = reply.note is SideNote.OrderStillOn && reply.inner is OrderReply.MainMenu
+            joinBlocks(sideNoteText(reply.note), if (onlyOptions) options(reply.inner) else format(reply.inner))
+        }
 
         is OrderReply.CreditHandoff -> joinBlocks(
             "${prefix("💬 ")}Isso quem combina é a loja. Já avisei a *${safe(reply.storeName)}* e alguém te responde aqui.",
@@ -990,9 +996,19 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
         ),
     )
 
+    private fun enteredText(items: List<String>): String =
+        if (items.isEmpty()) "" else "${prefix("➕ ")}Coloquei no pedido: *${items.joinToString(", ") { safe(it) }}*."
+
     private fun sideNoteText(note: SideNote): String = when (note) {
         is SideNote.Price -> priceLines(note.offer)
-        is SideNote.Voucher -> if (note.accepted) {
+        is SideNote.OrderStillOn -> {
+            val numbers = note.orderNumbers.joinToString(", ") { "*#$it*" }
+            val still = if (note.orderNumbers.size == 1) "Seu pedido $numbers continua valendo." else "Seus pedidos $numbers continuam valendo."
+            "${prefix("📦 ")}$still\n${prefix("💬 ")}Para cancelar, escreva *atendente*."
+        }
+        is SideNote.Voucher -> if (note.accepted && note.firstOrderOnPix) {
+            "${prefix("🎫 ")}O *primeiro pedido* é só no *Pix*. A partir do segundo, a gente aceita o vale Gás do Povo."
+        } else if (note.accepted) {
             "${prefix("🎫 ")}*Aceitamos!* O vale paga a troca de *1 Gás P13*.\n${prefix("🛵 ")}A taxa de entrega, se tiver, é à parte.\n\n$VOUCHER_DOCUMENTS"
         } else {
             "${prefix("🎫 ")}Por aqui a gente *não aceita* o vale Gás do Povo."

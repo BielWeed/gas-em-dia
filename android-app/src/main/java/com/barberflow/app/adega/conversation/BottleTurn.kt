@@ -20,6 +20,8 @@ private val WATER_CONTAINERS = setOf("galao", "galoes", "garrafao", "garrafoes")
 private val ANY_CONTAINER = setOf("vasilhame", "vasilhames", "casco", "cascos")
 private val CONTAINERS = GAS_CONTAINERS + WATER_CONTAINERS + ANY_CONTAINER
 private val ONE_CONTAINER = setOf("botijao", "butijao", "bujao", "botija", "galao", "garrafao", "vasilhame", "casco", "vazio", "vazia")
+private val GAS_WORDS = setOf("gas", "gaz", "glp")
+private val WATER_WORDS = setOf("agua", "aguas", "mineral")
 private val CONTAINER_WORDS = CONTAINERS + setOf("gas", "agua")
 
 /** A partir desta quantidade a pergunta é "quantos vazios você tem?": numa lista, o "3" de quem tem os 3 valeria "não tenho". */
@@ -64,10 +66,10 @@ internal fun parseEmpties(text: String, quantity: Int, asking: Boolean, kind: Go
 
 private fun writtenEmpties(words: List<String>, quantity: Int, asking: Boolean, kind: GoodsKind): EmptiesAnswer? {
     if (words.isEmpty()) return null
-    // "Tenho o galão", quando a pergunta é do botijão, responde outra coisa.
+    // "Tenho o galão" ou "e uma água", quando a pergunta é do botijão, fala de outra coisa.
     val other = when (kind) {
-        GoodsKind.GAS -> WATER_CONTAINERS
-        GoodsKind.WATER -> GAS_CONTAINERS
+        GoodsKind.GAS -> WATER_CONTAINERS + WATER_WORDS
+        GoodsKind.WATER -> GAS_CONTAINERS + GAS_WORDS
         GoodsKind.OTHER -> emptySet()
     }
     if (words.any { it in other }) return null

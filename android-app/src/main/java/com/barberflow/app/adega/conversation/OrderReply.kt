@@ -62,7 +62,12 @@ data class OrderStatusLine(
 /** Resposta curta que sai junto da tela em que a conversa está, sem mudar o pedido. */
 sealed interface SideNote {
     data class Price(val offer: OfferLine) : SideNote
-    data class Voucher(val accepted: Boolean) : SideNote
+
+    /** [firstOrderOnPix] = a loja aceita, mas o primeiro pedido deste cliente é só no Pix. */
+    data class Voucher(val accepted: Boolean, val firstOrderOnPix: Boolean = false) : SideNote
+
+    /** Falou em cancelar com pedidos já feitos: só a loja cancela. */
+    data class OrderStillOn(val orderNumbers: List<Int>) : SideNote
 
     /** [label] vazio = a loja não informou prazo nenhum. */
     data class DeliveryTime(val label: String) : SideNote
@@ -196,6 +201,10 @@ sealed interface OrderReply {
         val containerCents: Long? = null,
         /** O cliente perguntou o preço; não disse que quer. */
         val askedPrice: Boolean = false,
+        /** Ele pediu de novo o que já está no pedido: quantos há. A resposta é o total. */
+        val alreadyInOrder: Int? = null,
+        /** Outros itens que acabaram de entrar no pedido. */
+        val entered: List<String> = emptyList(),
     ) : OrderReply
 
     /** Entrada não numérica no passo de quantidade (`quantity_invalid`). */
@@ -239,7 +248,12 @@ sealed interface OrderReply {
      * Pergunta do vasilhame de UM item (`ask_bottle_return`). Com [askingCount] o cliente já disse que tem só uma parte e
      * falta o número.
      */
-    data class AskBottleReturn(val line: CartLine, val askingCount: Boolean = false) : OrderReply
+    data class AskBottleReturn(
+        val line: CartLine,
+        val askingCount: Boolean = false,
+        /** Outros itens que acabaram de entrar no pedido ("1 Água 20 L"). */
+        val entered: List<String> = emptyList(),
+    ) : OrderReply
 
     /** "Oi, Maria!" ([first] = "Prazer, João!", logo depois do nome) na frente da tela que atende o pedido escrito. */
     data class WithGreeting(val name: String, val first: Boolean, val inner: OrderReply) : OrderReply
