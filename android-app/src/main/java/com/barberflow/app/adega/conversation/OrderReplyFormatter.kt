@@ -429,7 +429,6 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
 
         is OrderReply.WithSideNote -> joinBlocks(sideNoteText(reply.note), format(reply.inner))
 
-
         is OrderReply.CreditHandoff -> joinBlocks(
             "${prefix("💬 ")}Isso quem combina é a loja. Já avisei a *${safe(reply.storeName)}* e alguém te responde aqui.",
             if (reply.unplacedOrder) "Seu pedido *ainda não está anotado*." else "",

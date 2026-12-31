@@ -15,17 +15,25 @@ import com.barberflow.app.adega.domain.goodsWords
 // ---------- cheiro e vazamento ----------
 
 private val LEAK_TALK = Regex(
-    "\\b(?:(?:ch|x)ei?r(?:o|inho|ando|a|ou)(?! verde)|fed(?:e|endo|or)|odor|va[sz](?:ando|ou|amento|amentos)|va[sz]a(?! barris)|" +
-        "escapando|chiando|chiado|sentindo (?:o |um )?(?:gas|gaz))\\b",
+    "\\b(?:(?:ch|x)ei?r(?:o|inho|ando|ano|a|ou)(?! (?:verde|de minas|mineiro))|cherio|cehiro|fed(?:e|endo|or)|odor|" +
+        "va[sz](?:ando|ano|ndo|ou|amento|amentos)|va[sz]a(?! barris)|escapando|escapulindo|chiando|chiado|pegando fogo|" +
+        "sentindo (?:muito |o |um )?(?:gas|gaz)|(?:perdendo|fugindo|soltando) (?:muito )?(?:gas|gaz)|(?:gas|gaz) (?:ta |esta )?(?:fugindo|soltando)|" +
+        "saindo (?:muito )?(?:gas|gaz) (?:aqui|sozinho|d[oa]|pel[oa])|(?:gas|gaz) (?:ta |esta )?saindo (?:aqui|sozinho|d[oa]|pel[oa])|" +
+        "(?:casa|cozinha) (?:ta |esta )?chei[ao] de (?:gas|gaz)|(?:gas|gaz|registro) nao (?:ta |esta |quer )?fecha(?:r|ndo)?|nao consigo fechar o (?:gas|gaz|registro|botijao))\\b",
 )
 /** Pedido ou preço na mesma frase: segue o caminho normal. */
 private val ASKS_TO_BUY = Regex(
-    "\\b(?:quero|queria|manda|mandar|mande|traz|trazer|traga|ve|vende|vendem|comprar|preciso|trocar)(?: [a-z0-9]+){0,2} " +
-        "(?:gas|gaz|botijao|botijoes|agua|aguas|galao|galoes|p\\d+|mangueira|registro)\\b|\\b(?:quanto|qnto|qto)\\b(?! tempo)|\\b(?:preco|valor|custa)\\b",
+    "(?<!nao )\\b(?:quero|queria|gostaria de|manda|mandar|mande|envia|enviar|traz|trazer|traga|ve(?! o (?:gas|gaz|botijao))|vende|vendem|comprar|preciso(?: de)?|troca|trocar)" +
+        "(?: (?!alguem|ajuda|devolver|cancelar|ver\\b)[a-z0-9]+){0,2} (?:gas|gaz|botijao|botijoes|agua|aguas|galao|galoes|p\\d+|mangueira|registro)\\b|" +
+        "^(?:(?:oi|ola|bom dia|boa tarde|boa noite|mais) )*(?:\\d+|um|uma|dois|duas|outro|outra) (?:gas|gaz|botijao|botijoes|agua|aguas|galao|galoes|p\\d+)\\b(?! (?:(?:ta|esta|tao|estao) )?va[sz])|" +
+        "\\b(?:quanto|qnto|qto)\\b(?! tempo)|\\b(?:preco|valor|custa)\\b",
 )
+/** "Rua do Cheiro, 10": nome de lugar, não conversa. */
+private val STREET = Regex("^(?:rua|r|avenida|av|travessa|alameda|praca|estrada|rodovia|beco)\\b.*\\d")
 
 /** "Tá com cheiro de gás aqui" cita o gás e não pede nada: o robô não atende isso, e não pode virar pedido, nome nem endereço. */
-internal fun onlyTalksOfLeak(text: String): Boolean = plain(text).let { LEAK_TALK.containsMatchIn(it) && !ASKS_TO_BUY.containsMatchIn(it) }
+internal fun onlyTalksOfLeak(text: String): Boolean =
+    plain(text).let { LEAK_TALK.containsMatchIn(it) && !ASKS_TO_BUY.containsMatchIn(it) && !STREET.containsMatchIn(it) }
 
 // ---------- outras perguntas ----------
 

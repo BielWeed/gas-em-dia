@@ -250,7 +250,6 @@ sealed interface OrderReply {
     /** Responde uma pergunta de lado (preço, vale, prazo) e repete a tela do passo. */
     data class WithSideNote(val note: SideNote, val inner: OrderReply) : OrderReply
 
-
     /** Pediu fiado: quem combina é a loja. [unplacedOrder] = havia um pedido em montagem, que não foi anotado. */
     data class CreditHandoff(val storeName: String, val unplacedOrder: Boolean) : OrderReply
 

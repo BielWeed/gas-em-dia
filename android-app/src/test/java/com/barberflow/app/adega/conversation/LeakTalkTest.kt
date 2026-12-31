@@ -11,7 +11,11 @@ class LeakTalkTest {
     private val said = listOf(
         "tá com cheiro de gás aqui", "ta vazando gas", "vazamento de gás", "o botijão tá chiando", "tô sentindo gás na cozinha",
         "depois da troca tá com cheiro de gás", "tenho cheiro de gás em casa", "preciso de ajuda, tá vazando gás", "o galão tá vazando",
-        "tá vazando gás faz 2 horas", "manda alguém, tá vazando gás",
+        "tá vazando gás faz 2 horas", "manda alguém, tá vazando gás", "a casa tá cheia de gás", "tá saindo gás do botijão", "tá saindo gás aqui",
+        "o gás tá saindo sozinho", "tá perdendo gás", "o botijão tá soltando gás", "tá fugindo gás", "gás escapulindo", "botijão pegando fogo",
+        "vazano gas", "ta vazndo gas", "cherio de gas", "manda alguém, o gás tá vazando", "preciso de ajuda, gás vazando",
+        "não quero mais esse gás, tá vazando", "quero devolver o gás, tá vazando", "não consigo fechar o gás", "o registro do gás não fecha",
+        "vê o gás aqui, tá vazando",
     )
 
     private fun claims(reply: String): Boolean = listOf("avisei", "193", "anotado", "Você quis dizer", "Achei").any { it in reply }
@@ -47,7 +51,7 @@ class LeakTalkTest {
             p.say(text)
             assertEquals(text, OrderStep.ASK_NAME, p.step)
             p.say("João")
-            assertEquals(text, OrderStep.MAIN_MENU, p.step)
+            assertEquals(text, OrderStep.PRODUCT, p.step)
             assertTrue(text, p.items.isEmpty())
         }
     }
@@ -88,8 +92,11 @@ class LeakTalkTest {
             assertFalse(text, onlyTalksOfLeak(text))
         }
         for (text in listOf("me vê um gás", "tenho um vazio", "Rua Vaza Barris, 120", "tem cheiro verde?", "meu gás acabou")) assertFalse(text, onlyTalksOfLeak(text))
-        val p = GasPhone().known()
-        p.say("me vê um gás, esse tá vazando")
-        assertEquals(OrderStep.RETURNABLE_BOTTLE, p.step)
+        for (text in listOf(
+            "um gás, o meu vazou", "2 gás, o meu tá vazando", "bom dia, um gás, o meu vazou", "gostaria de um gás, o meu vazou todo", "troca meu botijão, tá vazando",
+            "me envia um gás, esse tá vazando", "tá saindo gás hoje?", "o gás tá saindo a 120?", "quanto tá saindo o gás do botijão?", "botijão cheio de gás",
+            "Rua A, 10, ao lado do bar Cheiro de Minas", "Rua do Cheiro, 10", "Rua das Flores, 120, perto do restaurante Cheiro Mineiro", "Maria Vaz", "Cheila",
+        )) assertFalse(text, onlyTalksOfLeak(text))
+        for (text in listOf("me vê um gás, esse tá vazando", "um gás, o meu vazou")) assertTrue(text, "Gás P13" in GasPhone().known().say(text))
     }
 }
