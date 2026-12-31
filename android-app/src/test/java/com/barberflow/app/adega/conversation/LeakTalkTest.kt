@@ -95,7 +95,7 @@ class LeakTalkTest {
         for (text in listOf("me vê um gás", "tenho um vazio", "Rua Vaza Barris, 120", "tem cheiro verde?", "meu gás acabou")) assertFalse(text, onlyTalksOfLeak(text))
         for (text in listOf(
             "um gás, o meu vazou", "2 gás, o meu tá vazando", "bom dia, um gás, o meu vazou", "gostaria de um gás, o meu vazou todo", "troca meu botijão, tá vazando",
-            "me envia um gás, esse tá vazando", "três gás, o meu vazou", "um p13, o meu vazou", "tá saindo gás hoje?", "o gás tá saindo a 120?", "quanto tá saindo o gás do botijão?", "botijão cheio de gás",
+            "me envia um gás, esse tá vazando", "três gás, o meu vazou", "um gás, esse tá vazando", "um gás, meu vazou", "outro galão, esse vazou", "um p13, o meu vazou", "tá saindo gás hoje?", "o gás tá saindo a 120?", "quanto tá saindo o gás do botijão?", "botijão cheio de gás",
             "Rua A, 10, ao lado do bar Cheiro de Minas", "Rua do Cheiro, 10", "Rua das Flores, 120, perto do restaurante Cheiro Mineiro", "Maria Vaz", "Cheila",
         )) assertFalse(text, onlyTalksOfLeak(text))
         for (text in listOf("me vê um gás, esse tá vazando", "um gás, o meu vazou")) assertTrue(text, "Gás P13" in GasPhone().known().say(text))
