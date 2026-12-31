@@ -1,6 +1,8 @@
 """Gera revenda-pronta.json: uma revenda de gás INVENTADA que parece já estar em uso, para testar o aplicativo.
 
-Uso: python modelos/gerar_revenda_pronta.py [AAAA-MM-DD]   (a data é o "hoje" do exemplo; sem ela, a do computador)
+Uso: python modelos/gerar_revenda_pronta.py [AAAA-MM-DD [HH:MM ARQUIVO]]
+A data é o "hoje" do exemplo; sem ela, a do computador. Com a hora, os pedidos de hoje ficam todos antes dela, a loja
+atende 24 horas (dá para testar em qualquer horário) e o resultado vai para ARQUIVO.
 O histórico tem 6 semanas de entregas e três pedidos em andamento hoje. Mesma data, mesmo arquivo.
 """
 import json, random, sys, uuid
@@ -8,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 HOJE = date.fromisoformat(sys.argv[1]) if len(sys.argv) > 1 else date.today()
+AGORA = int(sys.argv[2][:2]) * 60 + int(sys.argv[2][3:]) if len(sys.argv) > 2 else None
 FUSO = timezone(timedelta(hours=-3))  # Brasília, sem horário de verão
 SORTE = random.Random(20261230)
 BASE = uuid.UUID("0c8e7a52-91b4-4d0f-9d6e-5a1f3b7c2e90")
@@ -28,7 +31,7 @@ for n, (nome, obs, preco, vasilhame, estoque) in enumerate(PRODUTOS):
                          inStock=1, active=1, sortOrder=n))
     variantes.append(dict(id=v, productId=p, label="Unidade", naturalPriceCents=preco, coldPriceCents=None, naturalInStock=1, coldInStock=1,
                           hasReturnableDeposit=int(vasilhame is not None), depositPriceCents=vasilhame or 0, active=1, sortOrder=0,
-                          stockCount=estoque, stockSetAt=None if estoque is None else ms(HOJE, 7 * 60)))
+                          stockCount=estoque, stockSetAt=None if estoque is None else ms(HOJE, 7 * 60 if AGORA is None else 0)))
     venda[nome] = (p, v, preco, vasilhame)
 
 BAIRROS = [("Centro", 0), ("Boa Vista", 500), ("Jardim América", 500), ("Vila Nova", 800), ("Santa Mônica", 1000)]
@@ -52,7 +55,7 @@ bairro = {b["id"]: b for b in bairros}
 pedidos, itens, eventos = [], [], []
 
 
-def pedido(dia, minuto, cliente, situacao, cesta, pagamento):
+def pedido(dia, minuto, cliente, situacao, cesta, pagamento, ritmo=1.0):
     numero = len(pedidos) + 1
     pid, criado = novo_id(f"pedido/{numero}"), ms(dia, minuto)
     linhas, vale = [], 0
@@ -74,7 +77,7 @@ def pedido(dia, minuto, cliente, situacao, cesta, pagamento):
     subtotal, vasilhames = sum(i["lineTotalCents"] for i in linhas), sum(i["depositLineTotalCents"] for i in linhas)
     total = subtotal + vasilhames + b["deliveryFeeCents"]
     nota = (total // 5000 + 1) * 5000
-    aceito, saiu, entregue = ms(dia, minuto + 3), ms(dia, minuto + 12), ms(dia, minuto + SORTE.randint(28, 44))
+    aceito, saiu, entregue = ms(dia, minuto + 3 * ritmo), ms(dia, minuto + 12 * ritmo), ms(dia, minuto + SORTE.randint(28, 44) * ritmo)
     passos = ["NEW", "ACCEPTED", "OUT_FOR_DELIVERY", "DELIVERED"]
     ate = -1 if situacao == "CANCELLED" else passos.index(situacao)
     primeiro = all(o["clientId"] != cliente["id"] for o in pedidos)
@@ -105,12 +108,13 @@ for atras in range(42, 0, -1):
     for minuto in sorted(SORTE.sample(range(8 * 60, fim, 7), quantos)):
         pedido(dia, minuto, SORTE.choice(clientes), "CANCELLED" if SORTE.random() < 0.05 else "DELIVERED", sorteia(), SORTE.choices(*PAGAMENTOS)[0])
 # Hoje: três já entregues cedo e um pedido em cada situação, para a tela de Pedidos abrir cheia.
+RITMO = 1.0 if AGORA is None else min(1.0, (AGORA - 1) / 90)
 for minuto, c, situacao, cesta, pagamento in [
     (485, 3, "DELIVERED", CESTAS[0][0], "PIX"), (502, 8, "DELIVERED", CESTAS[2][0], "CARD"), (520, 12, "DELIVERED", CESTAS[1][0], "CASH"),
     (548, 5, "OUT_FOR_DELIVERY", CESTAS[0][0], "GAS_VOUCHER"), (561, 17, "ACCEPTED", CESTAS[3][0], "CARD"),
     (569, 21, "NEW", [("Gás P13", 1, True), ("Água 20 L", 2, False)], "CASH"),
 ]:
-    pedido(HOJE, minuto, clientes[c], situacao, cesta, pagamento)
+    pedido(HOJE, minuto if AGORA is None else int(AGORA - (575 - minuto) * RITMO), clientes[c], situacao, cesta, pagamento, RITMO)
 
 tabelas = dict(
     clients=clientes, erased_clients=[], categories=[dict(id=categoria, name="Produtos", sortOrder=0, active=1)], products=produtos,
@@ -120,13 +124,14 @@ tabelas = dict(
         minOrderCents=0, estimatedDeliveryMinMinutes=30, estimatedDeliveryMaxMinutes=45, acceptPix=1, acceptCardOnDelivery=1, acceptCash=1,
         pixKey="gasexemplo@exemplo.com", pixHolderName="Gás Exemplo", newNumberPixFirst=0, maxOpenOrdersPerClient=2, maxUnitsPerItem=20,
         inactiveClientRetentionDays=365, nextOrderNumber=len(pedidos) + 1, cityDeliveryFeeCents=None, acceptGasVoucher=1, deliveryTimeConfigured=1)],
-    store_hours=[dict(id=f"h{d}", dayOfWeek=d, openMinute=480, closeMinute=720 if d == 7 else 1140) for d in range(1, 8)],
+    store_hours=[dict(id=f"h{d}", dayOfWeek=d, openMinute=480 if AGORA is None else 0, closeMinute=1439 if AGORA is not None else 720 if d == 7 else 1140)
+                 for d in range(1, 8)],
     orders=pedidos, order_items=itens, order_events=eventos, messaging_bindings=[],
     # Robô pausado: a cópia de teste não responde ninguém até quem testa ligar.
     bot_settings=[dict(singleton=1, paused=1, timezone="America/Sao_Paulo")],
     conversation_preferences=[dict(singleton=1, timeoutMinutes=30, stylePresetId="PADRAO")])
 copia = dict(application="Gás em Dia", databaseVersion=1, exportedAt=f"{HOJE}T03:00:00Z", tables=tabelas, ownerMarks=[])
-destino = Path(__file__).with_name("revenda-pronta.json")
+destino = Path(sys.argv[3]) if AGORA is not None else Path(__file__).with_name("revenda-pronta.json")
 destino.write_text(json.dumps(copia, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="")
 
 entregues = [o for o in pedidos if o["status"] == "DELIVERED"]
