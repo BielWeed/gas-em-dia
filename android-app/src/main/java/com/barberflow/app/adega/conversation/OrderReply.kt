@@ -205,6 +205,8 @@ sealed interface OrderReply {
         val alreadyInOrder: Int? = null,
         /** Outros itens que acabaram de entrar no pedido. */
         val entered: List<String> = emptyList(),
+        /** O item que saiu para o de [entered] entrar ("2x Gás P13"). */
+        val swapped: String = "",
     ) : OrderReply
 
     /** Entrada não numérica no passo de quantidade (`quantity_invalid`). */
@@ -253,6 +255,8 @@ sealed interface OrderReply {
         val askingCount: Boolean = false,
         /** Outros itens que acabaram de entrar no pedido ("1 Água 20 L"). */
         val entered: List<String> = emptyList(),
+        /** O item que saiu para o de [entered] entrar ("2x Gás P13"). */
+        val swapped: String = "",
     ) : OrderReply
 
     /** "Oi, Maria!" ([first] = "Prazer, João!", logo depois do nome) na frente da tela que atende o pedido escrito. */

@@ -167,6 +167,8 @@ data class OrderConversationState(
     val selectedTemperature: Temperature? = null,
     /** O que o cliente novo pediu antes de dizer o nome ("me vê um gás"): é atendido logo depois do nome. */
     val firstRequest: String? = null,
+    /** "Um gás", sem o tamanho: o botijão que a loja supôs. Se ele disser "p45" depois, troca em vez de somar. */
+    val guessedProductId: String? = null,
     val version: Int = CURRENT_VERSION,
 ) {
     init {

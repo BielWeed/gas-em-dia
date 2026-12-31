@@ -54,8 +54,8 @@ private val PLACE_START = Regex(
 private val QUESTION_START = Regex("^(?:e |mas )?(?:quanto|qual|quais|voces?|vcs?|tem|aceitam?|pode|posso|da|como|quando|que|onde|demora|cade)\\b")
 
 private val GIVES_UP_WHOLE = listOf(
-    "(?:(?:oi|ah|entao|nao|eu|quero|queria|prefiro|pode|vou|melhor|favor|por favor) )*(?:cancela|cancelar|cancele|cancelei|desist[a-z]+)" +
-        "(?: (?:o|a|do|da|meu|minha|esse|este|essa|isso|tudo|ai|por|favor|pedido|gas|agua|compra|mais|entao|obrigado|obrigada))*",
+    "(?:(?:oi|ah|entao|nao|eu|quero|queria|prefiro|pode|vou|melhor|acho|que|moco|moca|favor|por favor) )*(?:cancela|cancelar|cancele|cancelei|desist[a-z]+)" +
+        "(?: (?:o|a|do|da|meu|minha|esse|este|essa|isso|tudo|ai|ja|pra|para|mim|moco|moca|amigo|amiga|por|favor|pedido|gas|agua|compra|mais|entao|obrigado|obrigada))*",
     "(?:eu )?nao (?:quero|preciso|posso|consigo|vou querer|vou|da) mais(?: (?:nao|nada|o|pedido|gas|agua|pedir|comprar|obrigado|obrigada))*",
     "(?:eu )?nao (?:quero|vou querer)(?: nada)?(?: obrigado| obrigada)?|nao vai dar|nao|deixa (?:pra|para) la|deixa quieto|esquece",
 ).map { Regex("^(?:$it)$") }

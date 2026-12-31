@@ -1,6 +1,7 @@
 package com.barberflow.app.adega.conversation
 
 import com.barberflow.app.adega.domain.GoodsKind
+import com.barberflow.app.adega.domain.goodsOf
 import com.barberflow.app.adega.domain.goodsWords
 
 /*
@@ -43,6 +44,16 @@ private val FILLERS = setOf(
 )
 private val WITH_CONTAINER = setOf("quero", "com", "o", "os", "um", "por", "favor", "novo", "novos", "cheio", "cheios", "nao", "n", "sem", "troca")
 private val PRODUCT_CODE = Regex("(?i)\\bp ?\\d{1,2}\\b")
+
+private val SAID_SIZE = Regex("(?i)\\bp ?(\\d{1,2})\\b|\\b(\\d{1,2}) ?(?:kg|kgs|kilos?|quilos?)\\b")
+
+/** A resposta sobre os vazios de [line]. "1 p45", quando a pergunta é do P13, fala de outro botijão. */
+internal fun parseEmpties(text: String, line: CartLine, asking: Boolean): EmptiesAnswer? {
+    val size = goodsOf(line.productName, line.variantLabel).size
+    val said = SAID_SIZE.findAll(text).map { match -> match.groupValues.drop(1).first { it.isNotEmpty() }.toInt() }
+    if (size != null && said.any { it != size }) return null
+    return parseEmpties(text, line.quantity, asking, line.kind)
+}
 
 /** [asking] = o cliente está respondendo "quantos vazios você tem?". `null` = não dá para ter certeza. */
 internal fun parseEmpties(text: String, quantity: Int, asking: Boolean, kind: GoodsKind = GoodsKind.OTHER): EmptiesAnswer? {

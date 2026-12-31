@@ -72,6 +72,7 @@ class OrderStateCodecTest {
             invalidCount = 2,
             mediaCount = 1,
             softErrorCount = 1,
+            guessedProductId = "p-gelo",
             firstContact = true,
             handoffOutboxId = "reply:ev-9",
             addressPromptOutboxId = "reply:ev-7",

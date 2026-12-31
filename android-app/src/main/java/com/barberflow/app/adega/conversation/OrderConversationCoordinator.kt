@@ -611,7 +611,7 @@ class OrderConversationCoordinator(
     /** O número (ou "tenho", "não tenho") responde a pergunta do vasilhame do item da vez. */
     private fun answersBottle(state: OrderConversationState, text: String): Boolean {
         val line = state.cart.firstOrNull { it.needsBottleAnswer } ?: return false
-        return parseEmpties(text, line.quantity, state.askingEmptyCount, line.kind) != null
+        return parseEmpties(text, line, state.askingEmptyCount) != null
     }
 
     private fun isEffectiveInputForStep(

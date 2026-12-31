@@ -19,7 +19,7 @@ private val CONTINUES = Regex("^\\s*(?:(?:e\\s+)?mais\\s|e\\s+(?:\\d|(?:uma?|doi
 
 /** Na pergunta do vazio essas palavras falam da troca ou do vasilhame, e não de quantos o cliente quer. */
 private val ABOUT_CONTAINERS = setOf(
-    "novo", "novos", "nova", "novas", "completo", "completos", "cheio", "cheios", "vazio", "vazios", "casco", "cascos", "vasilhame", "vasilhames",
+    "novo", "novos", "nova", "novas", "completo", "completos", "vazio", "vazios", "casco", "cascos", "vasilhame", "vasilhames",
     "comprar", "compro", "vende", "vender",
 )
 private val CONTAINER_NAMES = setOf(
@@ -55,12 +55,33 @@ internal fun correctedNumber(text: String, kind: GoodsKind? = null): Int? {
     return kinds.firstNotNullOfOrNull { writtenQuantity(rest, it) }
 }
 
+/** "É o p45", "são 2 p45", "na verdade um p45": o que ele disse antes estava errado. */
+private val STATES_ANEW = Regex("^\\s*(?:é|eh|s[aã]o|eram|seriam)\\s", RegexOption.IGNORE_CASE)
+
+/**
+ * Pediu outro tamanho do mesmo tipo: troca o de antes? Só quando ele corrige, ou quando a loja supôs o tamanho e a quantidade não mudou.
+ * Fora disso são dois pedidos ("2 p13" e "1 p45"), e nenhum pode sumir. [current] nulo = ainda não disse quantos.
+ */
+private fun swapsSize(text: String, said: Int?, guessed: Boolean, current: Int?): Boolean =
+    saysCorrection(text) || STATES_ANEW.containsMatchIn(text) || (guessed && (said == null || current == null || said == current))
+
+/** O texto só muda a quantidade ("quero 2", "dois", "na verdade são 3")? */
+internal fun correctsNumber(text: String): Boolean =
+    correctedNumber(text) != null || listOf(GoodsKind.GAS, GoodsKind.WATER).any { numberBeforeTheScreen(text, it, current = 0) != null }
+
+/** Guarda qual gás a loja supôs; quem diz o tamanho tira a suposição. */
+internal fun OrderConversationState.guessing(items: List<WantedItem>): OrderConversationState {
+    if (items.any { !it.guessed && it.offer.product.id == guessedProductId }) return copy(guessedProductId = null)
+    val guess = items.firstOrNull { it.guessed && it.offer.goods.kind == GoodsKind.GAS }?.offer?.product?.id ?: return this
+    return if (guess == selectedProductId || cart.any { it.productId == guess }) this else copy(guessedProductId = guess)
+}
+
 /** Antes de ver a pergunta: "quero 2", "melhor dois", "dois". O algarismo sozinho pode ser a opção de outra tela, e não vale. */
-private fun numberBeforeTheScreen(text: String, line: CartLine, current: Int): Int? {
+private fun numberBeforeTheScreen(text: String, kind: GoodsKind, current: Int): Int? {
     val words = goodsWords(text)
     val spoken = words.size == 1 && words[0].toIntOrNull() == null
     if (!spoken && words.firstOrNull() !in ORDERING && words.firstOrNull() != "melhor") return null
-    val number = writtenQuantity(words.dropWhile { it == "melhor" }.joinToString(" "), line.kind)
+    val number = writtenQuantity(words.dropWhile { it == "melhor" }.joinToString(" "), kind)
     // "Um" sozinho, com 2 no pedido, pode ser quantos vazios ele tem.
     return number?.takeIf { !spoken || it > current }
 }
@@ -70,12 +91,14 @@ private fun numberBeforeTheScreen(text: String, line: CartLine, current: Int): I
  * tela chegar, então não está respondendo a ela.
  */
 internal fun changeOrder(
-    state: OrderConversationState,
+    before: OrderConversationState,
     text: String,
     ctx: OrderTurnContext,
     unseen: Boolean,
     add: (OrderConversationState, Int) -> OrderDecision.Reply,
 ): OrderDecision.Reply? {
+    val items = (parseQuickOrder(SAME_ORDER_START.replace(text, ""), ctx) as? QuickOrder.Items)?.items
+    val state = before.guessing(items.orEmpty())
     val afterBottle = unseen && state.step in STEPS_AFTER_BOTTLE
     if (ctx.sellsAlcohol || (state.step !in STEPS_TAKING_MORE && !afterBottle)) return null
     if ('?' in text || asksPrice(text) || onlyTalksOfLeak(text)) return null
@@ -88,12 +111,11 @@ internal fun changeOrder(
     val only = state.cart.distinctBy { it.productId }.singleOrNull().takeIf { state.step != OrderStep.QUANTITY }
     val current = only?.let { state.cart.quantityOf(it) } ?: 0
     if (only != null && unseen && !state.askingEmptyCount) {
-        numberBeforeTheScreen(text, only, current)?.let { return withQuantity(state, only, it, ctx, add) }
+        numberBeforeTheScreen(text, only.kind, current)?.let { return withQuantity(state, only, it, ctx, add) }
     }
     // Quem responde a pergunta do vazio não está mudando o pedido.
-    if (asked != null && parseEmpties(text, asked.quantity, state.askingEmptyCount, asked.kind) != null) return null
+    if (asked != null && parseEmpties(text, asked, state.askingEmptyCount) != null) return null
 
-    val items = (parseQuickOrder(SAME_ORDER_START.replace(text, ""), ctx) as? QuickOrder.Items)?.items
     if (state.step == OrderStep.QUANTITY) return items?.let { besideTheQuantity(state, it, text, ctx, add) }
 
     val number = only?.let { correctedNumber(text, it.kind) }
@@ -102,7 +124,7 @@ internal fun changeOrder(
         val clear = unseen || saysCorrection(text) || number > current
         return if (clear && (unseen || !state.askingEmptyCount || writtenKind(text) == only.kind)) withQuantity(state, only, number, ctx, add) else null
     }
-    if (items == null || (afterBottle && items.any { it.quantity == null })) return null
+    if (items == null || (afterBottle && items.any { it.quantity == null && state.cart.sameKindAs(it.offer) == null })) return null
 
     val (known, new) = items.partition { item -> state.cart.quantityOf(item.offer) > 0 }
     if (new.isEmpty() && known.size == 1) {
@@ -118,7 +140,14 @@ internal fun changeOrder(
         }
     }
     new.singleOrNull()?.takeIf { known.isEmpty() && !adds(text) }?.let { item ->
-        state.cart.sameKindAs(item.offer)?.let { return replaced(state, it, item, ctx, add) }
+        val line = state.cart.sameKindAs(item.offer) ?: return@let
+        // O carrinho aparece antes da entrega, para ele conferir os dois tamanhos.
+        val checked = state.copy(afterBottle = AfterBottle.CART)
+        return when {
+            swapsSize(text, item.quantity, state.guessedProductId == line.productId, state.cart.quantityOf(line)) -> replaced(checked, line, item, ctx, add)
+            item.quantity == null -> openQuantityForOffer(checked, ctx, item.offer)
+            else -> addItems(checked, new, fromStart = false, ctx, add).telling(new)
+        }
     }
     // Com a pergunta na tela, "com água" pode ser outra conversa: só entra o que diz quantos.
     if (new.any { it.quantity == null && (!unseen || state.cart.sameKindAs(it.offer) != null) }) return null
@@ -154,7 +183,9 @@ private fun besideTheQuantity(
     if (items.any { state.cart.quantityOf(it.offer) > 0 }) return null
     val clean = state.copy(selectedProductId = null, selectedVariantId = null, selectedTemperature = null)
     val other = items.singleOrNull()
-    if (other != null && other.offer.goods.kind == asked.goods.kind && asked.goods.kind != GoodsKind.OTHER && !adds(text)) {
+    if (other != null && other.offer.goods.kind == asked.goods.kind && asked.goods.kind != GoodsKind.OTHER && !adds(text) &&
+        (other.quantity == null || swapsSize(text, other.quantity, state.guessedProductId == productId, current = null))
+    ) {
         // "Gás", "quero um p45": era outro tamanho, não mais um.
         val opened = openQuantityForOffer(clean, ctx, other.offer)
         val quantity = other.quantity
@@ -165,7 +196,7 @@ private fun besideTheQuantity(
     return openQuantityForOffer(clean.copy(cart = added.next.cart), ctx, asked).telling(items)
 }
 
-/** "Um gás" e logo "p45": era outro tamanho. Troca o item, e o carrinho aparece antes da entrega para ele conferir. */
+/** "Um gás" e logo "p45": era outro tamanho. Se o novo não couber (estoque, limite), o de antes fica. */
 private fun replaced(
     state: OrderConversationState,
     line: CartLine,
@@ -173,10 +204,14 @@ private fun replaced(
     ctx: OrderTurnContext,
     add: (OrderConversationState, Int) -> OrderDecision.Reply,
 ): OrderDecision.Reply {
-    val without = state.copy(cart = state.cart.filterNot { it.productId == line.productId }, afterBottle = AfterBottle.CART)
-    val opened = openQuantityForOffer(without, ctx, item.offer)
-    if (opened.next.step != OrderStep.QUANTITY) return opened
-    return add(opened.next, item.quantity ?: state.cart.quantityOf(line)).tellingUnlessAsked(item)
+    val count = state.cart.quantityOf(line)
+    val wanted = item.copy(quantity = item.quantity ?: count)
+    val opened = openQuantityForOffer(state.copy(cart = state.cart.filterNot { it.productId == line.productId }), ctx, item.offer)
+    if (opened.next.step == OrderStep.QUANTITY) {
+        val added = add(opened.next, wanted.quantity ?: count)
+        if (added.next.cart.quantityOf(item.offer) > 0) return added.telling(listOf(wanted), swapped = "${quantityPrefix(count)}${line.productName}")
+    }
+    return addItems(state, listOf(wanted), fromStart = false, ctx, add)
 }
 
 private fun withQuantity(
@@ -208,14 +243,14 @@ private fun OrderDecision.Reply.keepingFlowOf(state: OrderConversationState): Or
     }
 
 /** A pergunta que fica fala de outro item: diz o que acabou de entrar. */
-private fun OrderDecision.Reply.telling(items: List<WantedItem>): OrderDecision.Reply {
+private fun OrderDecision.Reply.telling(items: List<WantedItem>, swapped: String = ""): OrderDecision.Reply {
     val entered = items.mapNotNull { item ->
         val count = next.cart.quantityOf(item.offer)
         if (count > 0) "${quantityPrefix(count)}${item.offer.product.name}" else null
     }
     return when (val question = reply) {
-        is OrderReply.AskBottleReturn -> copy(reply = question.copy(entered = entered))
-        is OrderReply.AskQuantity -> copy(reply = question.copy(entered = entered))
+        is OrderReply.AskBottleReturn -> copy(reply = question.copy(entered = entered, swapped = swapped))
+        is OrderReply.AskQuantity -> copy(reply = question.copy(entered = entered, swapped = swapped))
         else -> this
     }
 }
@@ -230,38 +265,47 @@ private fun List<CartLine>.sameKindAs(offer: MenuOffer): CartLine? =
     filter { it.kind == offer.goods.kind && it.kind != GoodsKind.OTHER && it.productId != offer.product.id }.distinctBy { it.productId }.singleOrNull()
 
 /**
- * O pedido de quem ainda não disse o nome, com o balão [text] somado ou corrigindo o que já estava guardado em [first].
- * `null` = nada a mudar.
+ * O pedido de quem ainda não disse o nome, com o balão [text] somado ou corrigindo o que já estava guardado em [first]. Vale a mesma
+ * regra de [changeOrder]. `null` = nada a mudar.
  */
 internal fun mergedRequest(first: String, text: String, maxLength: Int, ctx: OrderTurnContext): String? {
-    val before = (parseQuickOrder(first, ctx) as? QuickOrder.Items)?.items
-    val only = before?.singleOrNull()
-    val number = only?.let { correctedNumber(text, it.offer.goods.kind) }
-    if (only != null && number != null) return requestFor(only.offer, number, ctx)
-    val said = SAME_ORDER_START.replace(text, "")
-    val now = (parseQuickOrder(said, ctx) as? QuickOrder.Items)?.items ?: return if (before == null) text else null
-    if (before == null) return if (CONTINUES.containsMatchIn(text)) null else text
-    // Disse tudo de novo, com o número certo.
-    if (now.size > 1 && !saysMore(text) && before.all { old -> now.any { it.offer.product.id == old.offer.product.id && it.quantity != null } }) return said
-    val again = now.singleOrNull()
-    if (only != null && again != null) {
-        val same = only.offer.product.id == again.offer.product.id
-        val otherSize = !same && only.offer.goods.kind == again.offer.goods.kind && only.offer.goods.kind != GoodsKind.OTHER && !adds(text)
-        if (same) {
-            val quantity = again.quantity ?: return null
-            return requestFor(only.offer, if (saysMore(text)) (only.quantity ?: 1) + quantity else quantity, ctx)
+    val before = (parseQuickOrder(first, ctx) as? QuickOrder.Items)?.items ?: return text.takeIf { !continuesSomething(it) }
+    val only = before.singleOrNull()
+    val number = only?.let { correctedNumber(text, it.offer.goods.kind) ?: numberBeforeTheScreen(text, it.offer.goods.kind, it.quantity ?: 0) }
+    if (only != null && number != null) return requestFor(listOf(only.copy(quantity = number)), maxLength, ctx)
+    val now = (parseQuickOrder(SAME_ORDER_START.replace(text, ""), ctx) as? QuickOrder.Items)?.items ?: return null
+    var items: List<WantedItem> = before
+    for (item in now) {
+        val old = items.firstOrNull { it.offer.product.id == item.offer.product.id }
+        val otherSize = items.filter { it.offer.goods.kind == item.offer.goods.kind && it.offer.goods.kind != GoodsKind.OTHER }
+            .singleOrNull()?.takeIf { old == null && now.size == 1 && !adds(text) && swapsSize(text, item.quantity, it.guessed, it.quantity) }
+        items = when {
+            old != null -> {
+                val said = item.quantity ?: old.quantity
+                val count = if (said != null && item.quantity != null && saysMore(text)) (old.quantity ?: 1) + said else said
+                items.map { if (it === old) it.copy(quantity = count, swap = it.swap || item.swap, guessed = it.guessed && item.guessed) else it }
+            }
+            otherSize != null -> items.map { if (it === otherSize) item.copy(quantity = item.quantity ?: it.quantity) else it }
+            else -> items + item
         }
-        if (otherSize) return (again.quantity ?: only.quantity)?.let { requestFor(again.offer, it, ctx) } ?: said
     }
-    val joined = "$first, $text"
-    return joined.takeIf { it.length <= maxLength && parseQuickOrder(it, ctx) != null }
+    return if (items == before) null else requestFor(items, maxLength, ctx)
 }
 
 /** "E uma água" sem que o robô tenha entendido o que veio antes: guardado sozinho, viraria o pedido inteiro. */
 internal fun continuesSomething(text: String): Boolean = CONTINUES.containsMatchIn(text)
 
-private fun requestFor(offer: MenuOffer, quantity: Int, ctx: OrderTurnContext): String? {
-    val request = "$quantity ${offer.product.name}"
-    val read = (parseQuickOrder(request, ctx) as? QuickOrder.Items)?.items?.singleOrNull()
-    return request.takeIf { read != null && read.offer.product.id == offer.product.id && read.quantity == quantity }
+/** Escreve [items] de um jeito que [parseQuickOrder] lê igual; `null` = não dá. */
+private fun requestFor(items: List<WantedItem>, maxLength: Int, ctx: OrderTurnContext): String? {
+    val expected = items.map { listOf(it.offer.product.id, it.quantity ?: 1.takeIf { items.size > 1 }, it.swap) }
+    return listOf(true, false).map { keepsGuess ->
+        items.joinToString(", ") { item ->
+            val kind = if (item.offer.goods.kind == GoodsKind.WATER) "água" else "gás"
+            val name = if (item.guessed && keepsGuess) kind else item.offer.product.name
+            listOfNotNull(item.quantity?.toString(), name, "na troca".takeIf { item.swap }).joinToString(" ")
+        }
+    }.firstOrNull { request ->
+        val read = (parseQuickOrder(request, ctx) as? QuickOrder.Items)?.items
+        request.length <= maxLength && read?.map { listOf(it.offer.product.id, it.quantity, it.swap) } == expected
+    }
 }

@@ -641,7 +641,7 @@ internal object OrderCheckout {
         ) {
             return askBottleReturn(clean, ctx).copy(menuRebuilt = true)
         }
-        return when (val answer = parseEmpties(input.text, line.quantity, state.askingEmptyCount, line.kind)) {
+        return when (val answer = parseEmpties(input.text, line, state.askingEmptyCount)) {
             null -> invalidForCurrentStep(state, ctx)
             EmptiesAnswer.SomeOfThem -> askBottleReturn(clean.copy(askingEmptyCount = true), ctx)
             is EmptiesAnswer.Has -> {

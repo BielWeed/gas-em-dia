@@ -14,7 +14,8 @@ import com.barberflow.app.adega.domain.goodsWords
  */
 
 /** [quantity] nulo = não disse quantos. [swap] = já disse que é na troca. */
-internal data class WantedItem(val offer: MenuOffer, val quantity: Int?, val swap: Boolean)
+/** [guessed] = ele disse só "gás" ou "água", e a loja supôs qual. */
+internal data class WantedItem(val offer: MenuOffer, val quantity: Int?, val swap: Boolean, val guessed: Boolean = false)
 
 internal sealed interface QuickOrder {
     data class Items(val items: List<WantedItem>) : QuickOrder
@@ -127,7 +128,7 @@ internal fun parseQuickOrder(text: String, ctx: OrderTurnContext): QuickOrder? {
             if (before.quantity != null && quantity != null) return null
             items[same] = before.copy(quantity = before.quantity ?: quantity, swap = before.swap || part.swap)
         } else {
-            items += WantedItem(offer, quantity, part.swap)
+            items += WantedItem(offer, quantity, part.swap, guessed = part.size == null && part.nameWords.isEmpty())
         }
     }
     // "Gás e água": um de cada, à vista no carrinho. Um item só, sem número, ainda pergunta quantos.
@@ -271,7 +272,7 @@ internal fun quickOrder(
             val reply = list.reply
             if (reply is OrderReply.ChooseProduct) list.copy(reply = reply.copy(outOfStockItem = parsed.name)) else return null
         }
-        is QuickOrder.Items -> quickItems(base, parsed.items, asksPrice(text), saysMore(text), fromStart, ctx, add) ?: return null
+        is QuickOrder.Items -> quickItems(base.guessing(parsed.items), parsed.items, asksPrice(text), saysMore(text), fromStart, ctx, add) ?: return null
     }
     if (shown.next.step == OrderStep.HANDOFF) return shown
     val counted = shown.copy(next = shown.next.copy(softErrorCount = maxOf(weight, shown.next.softErrorCount))).asRebuiltMenu()

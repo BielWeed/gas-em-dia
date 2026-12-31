@@ -383,7 +383,7 @@ class OrderStateMachine(
     /** O pedido que fica guardado até o cliente dizer o nome, com o balão [text] somado; `null` = nada a guardar. */
     internal fun requestBeforeName(state: OrderConversationState, text: String, ctx: OrderTurnContext): String? {
         val first = state.firstRequest
-        val corrects = !ctx.sellsAlcohol && first != null && correctedNumber(text) != null
+        val corrects = !ctx.sellsAlcohol && first != null && correctsNumber(text)
         if (!corrects && !isRequest(text, ctx)) return null
         if (first == null && continuesSomething(text)) return null
         return (if (first == null) text else mergedRequest(first, text, MAX_REQUEST_LENGTH, ctx))?.take(MAX_REQUEST_LENGTH)

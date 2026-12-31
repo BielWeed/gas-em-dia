@@ -299,6 +299,7 @@ internal fun OrderConversationState.forNewOrder(): OrderConversationState = copy
     cart = emptyList(),
     afterBottle = AfterBottle.CHECKOUT,
     askingEmptyCount = false,
+    guessedProductId = null,
     neighborhoodId = null,
     address = null,
     addressLocked = false,

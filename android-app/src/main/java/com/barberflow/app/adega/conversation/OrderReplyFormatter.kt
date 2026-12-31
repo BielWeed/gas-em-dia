@@ -175,7 +175,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
                 val total = if (reply.alreadyInOrder != null) " ao todo" else ""
                 "${picture(products.ofLabel(reply.itemLabel))}${again}Quantas unidades de *${safe(reply.itemLabel)}* você quer$total?$stockSuffix"
             }
-            joinBlocks(enteredText(reply.entered), header, options(reply))
+            joinBlocks(enteredText(reply.entered, reply.swapped), header, options(reply))
         }
 
         OrderReply.QuantityInvalid -> joinBlocks(
@@ -215,7 +215,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
             options(reply),
         )
 
-        is OrderReply.AskBottleReturn -> joinBlocks(enteredText(reply.entered), bottleQuestion(reply))
+        is OrderReply.AskBottleReturn -> joinBlocks(enteredText(reply.entered, reply.swapped), bottleQuestion(reply))
 
         is OrderReply.AddressChoice -> joinBlocks(
             "${prefix("🛵 ")}*Entregar no mesmo endereço?*\n${reply.savedAddress}, ${reply.neighborhood}\n" +
@@ -996,8 +996,14 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
         ),
     )
 
-    private fun enteredText(items: List<String>): String =
-        if (items.isEmpty()) "" else "${prefix("➕ ")}Ficou no pedido: *${items.joinToString(", ") { safe(it) }}*."
+    private fun enteredText(items: List<String>, swapped: String): String {
+        val entered = items.joinToString(", ") { safe(it) }
+        return when {
+            items.isEmpty() -> ""
+            swapped.isNotEmpty() -> "${prefix("🔁 ")}Troquei *${safe(swapped)}* por *$entered*."
+            else -> "${prefix("➕ ")}Ficou no pedido: *$entered*."
+        }
+    }
 
     private fun sideNoteText(note: SideNote): String = when (note) {
         is SideNote.Price -> priceLines(note.offer)
