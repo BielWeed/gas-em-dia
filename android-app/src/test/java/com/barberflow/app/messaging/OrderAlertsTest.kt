@@ -142,7 +142,7 @@ class OrderAlertsTest : OwnerNoticeHarness() {
         assertTrue(allOrders().isEmpty())
         assertEquals(0, delivered)
         assertEquals(0, shadowOf(manager).allNotifications.size)
-        assertTrue(fake.sent.last().second.contains("Confira seu pedido"))
+        assertTrue(fake.sent.last().second.contains("Confira antes de confirmar"))
 
         // Depois que o resumo saiu, confirmar "1" grava o pedido de verdade e avisa o dono.
         assertEquals(SendResult.Sent, confirm(chat, eventKey = "confirm-after-review", at = at + 1_000L))

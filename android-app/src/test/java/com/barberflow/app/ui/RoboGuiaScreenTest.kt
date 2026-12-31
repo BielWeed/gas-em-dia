@@ -95,7 +95,7 @@ class RoboGuiaScreenTest : ShellHarness() {
         val activity = launch(AppNavigationState().navigate(Destination.RoboGuia))
         activity.shows(
             "Use um número só da revenda",
-            "Use um chip só da revenda, não o seu número pessoal, para a família e os amigos não receberem o cardápio.",
+            "Use um chip só da revenda, não o seu número pessoal, para a família e os amigos não receberem as mensagens do robô.",
             "preencha o perfil da revenda no Business",
             "responder quem escrever para fazer pedido",
             "Instalar WhatsApp Business",

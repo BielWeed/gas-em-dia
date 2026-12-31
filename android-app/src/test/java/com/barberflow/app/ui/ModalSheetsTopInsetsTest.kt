@@ -114,17 +114,6 @@ class ModalSheetsTopInsetsTest : ClientesSheetHarness() {
         )
     }
 
-    private fun voltarTopoSeRolou() {
-        val scrollNode = janelaDeCima().walk().firstOrNull {
-            it.config.contains(SemanticsProperties.VerticalScrollAxisRange)
-        } ?: return
-        val current = scrollNode.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.value?.invoke() ?: 0f
-        if (current > 0f) {
-            scrollNode.config.getOrNull(SemanticsActions.ScrollBy)?.action?.invoke(0f, -current)
-            settle()
-        }
-    }
-
     @Config(sdk = [34], qualifiers = "w360dp-h800dp-xhdpi")
     @Test
     fun `folha baixa em retrato com topoLivreDaFolha nao ganha vao extra nem desloca com statusBars e displayCutout`() {
@@ -351,7 +340,7 @@ class ModalSheetsTopInsetsTest : ClientesSheetHarness() {
     }
 
     @Test
-    fun `ProductEditSheet e VariantSheet em paisagem respeitam statusBars e displayCutout no topo`() {
+    fun `ProductEditSheet em paisagem respeita statusBars e displayCutout no topo`() {
         val categoria = Category("cat-beer", "Cervejas", sortOrder = 1)
         val produto = Product("p1", categoria.id, "Heineken 350 ml", isAlcoholic = true, sortOrder = 1)
         val lata = ProductVariant("v1", produto.id, "Lata", naturalPriceCents = 650L, coldPriceCents = 690L, sortOrder = 0)
@@ -379,24 +368,5 @@ class ModalSheetsTopInsetsTest : ClientesSheetHarness() {
 
         aplicarInsetsTopo(statusDp = 32, cutoutDp = 44)
         conferirTopoRespeitado("ProductEditSheet", "Editar produto", topoEsperadoDp = 44)
-
-        clicar("Lata")
-        esperar("esperava VariantSheet aberta") {
-            ShadowDialog.getShownDialogs().count { it.isShowing } >= 2 &&
-                temTextoNaJanelaDeCima("QUAL EMBALAGEM?") &&
-                tituloNaFolha("QUAL EMBALAGEM?").boundsInRoot.height > 0f &&
-                temTextoNaJanelaDeCima("Lata") &&
-                tituloNaFolha("Lata").boundsInRoot.height > 0f
-        }
-        aplicarInsetsTopo(statusDp = 32, cutoutDp = 44)
-        // Na paisagem 360dp, apos dispatchApplyWindowInsets o foco interno de VariantSheet pode rolar o verticalScroll ate o fim
-        // (cortando o titulo acima da viewport em Rect.Zero). Voltamos ao topo da propria folha antes de medir o cabecalho.
-        voltarTopoSeRolou()
-        conferirTopoRespeitado("VariantSheet", "Lata", topoEsperadoDp = 44)
-        val qualEmbalagemBounds = tituloNaFolha("QUAL EMBALAGEM?").boundsInRoot
-        assertTrue(
-            "[VariantSheet] 'QUAL EMBALAGEM?' invadiu o topo: bounds=$qualEmbalagemBounds topoEsperado=${44 * density}",
-            qualEmbalagemBounds.top >= 44 * density - 0.5f,
-        )
     }
 }

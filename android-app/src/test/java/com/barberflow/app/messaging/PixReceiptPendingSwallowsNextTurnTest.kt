@@ -260,7 +260,7 @@ class PixReceiptPendingSwallowsNextTurnTest : OwnerNoticeHarness() {
         inCompleteWithOpenPix()
         deliver(event("c1", "segue o comprovante", t - 1), photo("f1", t))
         assertOnlyTheReceiptWentOut("texto + foto")
-        assertTrue(sent().single(), sent().single().contains("responda *3*"))
+        assertTrue(sent().single(), sent().single().contains("escreva *meu pedido*"))
         assertEquals("o menu do texto não saiu", "CANCELLED", row("reply:c1")?.state)
         assertEquals(OrderStep.MAIN_MENU, state().step)
         fake.sent.clear()

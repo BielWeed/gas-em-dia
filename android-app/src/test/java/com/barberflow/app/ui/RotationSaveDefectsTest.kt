@@ -191,17 +191,6 @@ class RotationSaveDefectsTest : ShellHarness() {
     private fun ShellTestActivity.editableText(label: String): String =
         findTextField(label).config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
 
-    private fun ShellTestActivity.setTextByContentDescription(description: String, value: String) {
-        val node = roots(this).asReversed().flatMap { it.walk().toList() }.firstOrNull { candidate ->
-            candidate.config.contains(SemanticsActions.SetText) &&
-                candidate.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains(description)
-        } ?: error("nenhum campo com descrição '$description'; textos: ${texts(this)}")
-        check(node.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(value))) {
-            "o campo '$description' recusou o texto '$value'"
-        }
-        settle()
-    }
-
     private fun ShellTestActivity.clickByContentDescription(description: String) {
         val node = roots(this).asReversed().flatMap { it.walk().toList() }.firstOrNull { candidate ->
             candidate.config.contains(SemanticsActions.OnClick) &&
@@ -510,22 +499,13 @@ class RotationSaveDefectsTest : ShellHarness() {
         }
 
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CARDAPIO)))
-        activity.shows("Cervejas", "+ Produto")
+        activity.shows("Produtos", "+ Produto")
         activity.click("+ Produto")
-        activity.shows("Novo produto", "Nome do produto", "Nova embalagem", "Salvar produto")
+        activity.shows("Novo produto", "Nome do produto", "Preço na troca", "Salvar produto")
 
-        activity.setText("Nome do produto", "Heineken 350 ml")
-        activity.click("Nova embalagem")
-        activity.shows("QUAL EMBALAGEM?")
-        activity.click("Lata")
-        activity.setTextByContentDescription("Preço natural da embalagem 1", "6,50")
-        activity.setTextByContentDescription("Preço gelada da embalagem 1", "6,90")
-        activity.click("Pronto")
-        assertTrue(
-            "folha da embalagem deveria fechar após Pronto",
-            awaitCondition { texts(activity).none { it == "QUAL EMBALAGEM?" } },
-        )
-        activity.shows("Lata", "R$ 6,50", "R$ 6,90")
+        activity.setText("Nome do produto", "Gás P13")
+        activity.setText("Preço na troca", "120,00")
+        activity.setText("Preço do botijão", "200,00")
 
         val (gravando, soltar) = armSqlHold("FROM categories WHERE id")
         val rotated: ShellTestActivity
@@ -545,15 +525,15 @@ class RotationSaveDefectsTest : ShellHarness() {
 
         val snap = awaitDb({ repo.snapshot() }) { it.products.size == 1 && it.variants.size == 1 }
         assertEquals("produto não pode duplicar", 1, snap.products.size)
-        assertEquals("Heineken 350 ml", snap.products.single().name)
-        assertEquals(650L, snap.variants.single().naturalPriceCents)
-        assertEquals(690L, snap.variants.single().coldPriceCents)
+        assertEquals("Gás P13", snap.products.single().name)
+        assertEquals(12_000L, snap.variants.single().naturalPriceCents)
+        assertEquals(20_000L, snap.variants.single().depositPriceCents)
 
         assertTrue(
             "folha de novo produto precisa fechar sozinha e mostrar Produto salvo.",
             awaitCondition {
                 val on = texts(rotated)
-                on.none { it == "Novo produto" } && on.any { it == "Produto salvo." } && on.any { it == "Heineken 350 ml" }
+                on.none { it == "Novo produto" } && on.any { it == "Produto salvo." } && on.any { it == "Gás P13" }
             },
         )
         assertEquals("Produto salvo. precisa aparecer uma única vez", 1, countExactText(rotated, "Produto salvo."))
@@ -561,7 +541,7 @@ class RotationSaveDefectsTest : ShellHarness() {
         rotated.click("Produto salvo.")
         rotated.doesNotShow("Produto salvo.")
         val rotatedAgain = recreateActivity()
-        rotatedAgain.shows("Heineken 350 ml")
+        rotatedAgain.shows("Gás P13")
         rotatedAgain.doesNotShow("Produto salvo.", "Novo produto")
     }
 
@@ -763,7 +743,10 @@ class RotationSaveDefectsTest : ShellHarness() {
             }
 
             val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-            activity.shows(estranho, "Bruno Lima")
+            activity.shows("Pessoas sem cadastro", "Bruno Lima")
+            activity.click("Pessoas sem cadastro")
+            settle() // a pagina ignora o toque no primeiro meio segundo
+            activity.shows(estranho)
             activity.click(estranho)
             activity.click("É um cliente que já tenho")
             activity.click("Bruno Lima")
@@ -786,8 +769,10 @@ class RotationSaveDefectsTest : ShellHarness() {
 
             assertTrue(
                 "o aviso precisa aparecer na tela nova; tem: ${texts(rotated)}",
-                awaitCondition { texts(rotated).any { it == "Bruno Lima" } && texts(rotated).any { it == "Cliente da conversa atualizado." } },
+                awaitCondition { texts(rotated).any { it == "Ninguém sem cadastro" } && texts(rotated).any { it == "Cliente da conversa atualizado." } },
             )
+            rotated.clickByContentDescription("Voltar")
+            rotated.shows("Bruno Lima")
             rotated.click("Bruno Lima")
             rotated.shows("ROBÔ PARA ESTA PESSOA")
             settle()
@@ -1148,33 +1133,5 @@ class RotationSaveDefectsTest : ShellHarness() {
         val snap = awaitDb({ repo.snapshot() }) { it.products.single().name != heineken.name }
         assertEquals("Heineken Nova", snap.products.single().name)
         activity.shows("Produto salvo.")
-    }
-
-    @Test
-    fun `category fields stay read-only while the category is being saved`() {
-        val repo = RoomCatalogRepository(db)
-        runBlocking { repo.saveCategory(catBeer) }
-        val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CARDAPIO)))
-        activity.shows("Cervejas", "+ Categoria")
-        activity.click("+ Categoria")
-        activity.shows("Nova categoria", "Nome da categoria", "Salvar categoria")
-        activity.setText("Nome da categoria", "Gelo e carvão")
-        activity.setText("Ordem", "2")
-
-        val (gravando, soltar) = armSqlHold("INTO `categories`")
-        try {
-            activity.click("Salvar categoria")
-            assertTrue("esperava a gravação da categoria entrar em execução", gravando.await(10, TimeUnit.SECONDS))
-            assertFalse("Nome da categoria não pode aceitar texto enquanto grava", activity.acceptsTyping("Nome da categoria", "Perdida"))
-            assertFalse("Ordem não pode aceitar texto enquanto grava", activity.acceptsTyping("Ordem", "9"))
-            assertEquals("Gelo e carvão", activity.editableText("Nome da categoria"))
-            assertEquals("2", activity.editableText("Ordem"))
-        } finally {
-            queryHook = null
-            soltar.countDown()
-        }
-        val saved = awaitDb({ repo.snapshot() }) { snap -> snap.categories.any { it.name == "Gelo e carvão" } }
-        assertEquals(2, saved.categories.single { it.name == "Gelo e carvão" }.sortOrder)
-        activity.shows("Categoria salva.")
     }
 }

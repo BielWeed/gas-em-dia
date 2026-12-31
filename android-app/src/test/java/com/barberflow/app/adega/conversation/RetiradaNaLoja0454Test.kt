@@ -104,7 +104,8 @@ class RetiradaNaLoja0454Test {
         val text = formatter.format(review.reply!!)
         assertTrue(text, text.contains("na retirada") && text.contains("Dinheiro. Troco de "))
         // A opção 4 oferece voltar para a entrega; fora dela o resumo de retirada não pode falar em entrega.
-        val summary = text.replace("Quero que entregue", "")
+        // "Você entrega 6 vasilhames vazios" é o cliente devolvendo o vazio no balcão, não a loja entregando.
+        val summary = text.replace("Quero que entregue", "").replace("Você entrega 6 vasilhames vazios", "")
         assertFalse(text, summary.contains("entrega") || summary.contains("levar") || summary.contains("Levamos"))
         val place = machine.handle(review.next, OrderInput("1"), ctx) as OrderDecision.PlaceOrder
         assertEquals(PICKUP_ADDRESS, place.draft.deliveryAddress)

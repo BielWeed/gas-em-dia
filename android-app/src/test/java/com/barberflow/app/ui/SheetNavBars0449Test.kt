@@ -348,7 +348,7 @@ class SheetNavBars0449Test : ClientesSheetHarness() {
             }
         }
 
-        assertTrue("esperava ao menos 9 chamadas a ModalBottomSheet em src/main; encontrou: $chamadas", chamadas.size >= 9)
+        assertTrue("esperava ao menos 8 chamadas a ModalBottomSheet em src/main; encontrou: $chamadas", chamadas.size >= 8)
         assertTrue("ModalBottomSheet sem topoLivreDaFolha() (ficaria com barra invisível no tema escuro): $semHelper", semHelper.isEmpty())
 
         val corrigirSheet = fontes.first { it.name == "CorrigirConversaSheet.kt" }.readText()

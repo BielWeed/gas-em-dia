@@ -693,7 +693,8 @@ class AdegaScreenTest : ShellHarness() {
 
         activity.click("Bairros e taxas")
         activity.shows("Nenhum bairro cadastrado ainda.")
-        activity.doesNotShow("Retirar na loja")
+        // A linha "Retirar na loja" da tela de trás continua lá; na lista de bairros ela não pode aparecer de novo.
+        assertEquals(1, texts(activity).count { it == "Retirar na loja" })
         activity.click("+ Bairro")
         activity.setText("Nome do bairro", "Retirada na loja")
         activity.click("Salvar")

@@ -68,6 +68,12 @@ class TelasSemCorteTest : ShellHarness() {
         catalogo.saveVariant(ProductVariant(id = "v3", productId = "p1", label = "Caixa refrigerada 24", naturalPriceCents = 24000L, coldPriceCents = 25000L))
         catalogo.saveVariant(ProductVariant(id = "v4", productId = "p1", label = "Long neck 330 ml", naturalPriceCents = 850L, coldPriceCents = 950L))
         catalogo.saveVariant(ProductVariant(id = "v5", productId = "p1", label = "Garrafa retornável", naturalPriceCents = 1100L, coldPriceCents = 1200L))
+        catalogo.saveProduct(Product(id = "p2", categoryId = "c1", name = "Gás P13", isAlcoholic = false, sortOrder = 2))
+        catalogo.saveVariant(
+            ProductVariant(
+                id = "v6", productId = "p2", label = "Unidade", naturalPriceCents = 12_000L, coldPriceCents = null, hasReturnableDeposit = true, depositPriceCents = 20_000L,
+            ),
+        )
         loja.saveNeighborhood(Neighborhood(id = "b1", name = "Jardim América", deliveryFeeCents = 600L, sortOrder = 1))
         loja.saveNeighborhood(Neighborhood(id = "b2", name = "Jardim Independência", deliveryFeeCents = 900L, sortOrder = 2))
         val ajustes = StoreSettings(
@@ -223,12 +229,12 @@ class TelasSemCorteTest : ShellHarness() {
         passo("pedido saiu", null) { it.vai("Carlos Albuquerque") }
         passo("clientes", aba(MainTab.CLIENTES))
         passo("cardapio", aba(MainTab.CARDAPIO))
-        passo("categoria", aba(MainTab.CARDAPIO)) { it.vai("Editar categoria") }
         passo("produto", aba(MainTab.CARDAPIO)) { it.vai("Heineken 350 ml") }
-        passo("embalagem", aba(MainTab.CARDAPIO)) { it.vai("Heineken 350 ml"); it.vai("fardo c/ 12") }
+        passo("botijao com troca", aba(MainTab.CARDAPIO)) { it.vai("Gás P13") }
+        passo("produto novo", aba(MainTab.CARDAPIO)) { it.vai("+ Produto") }
         passo("revenda", aba(MainTab.REVENDA))
         passo("Pix", aba(MainTab.REVENDA)) { it.vai("Pix com a chave da loja") }
-        for (linha in listOf("Retirada na loja", "Bairros e taxas", "Pedido mínimo", "Tempo de entrega", "Horário de funcionamento", "Parar álcool a partir de", "Nome da revenda")) {
+        for (linha in listOf("Retirar na loja", "Bairros e taxas", "Pedido mínimo", "Tempo de entrega", "Horário de funcionamento", "Nome da revenda")) {
             passo(linha, aba(MainTab.REVENDA)) { it.vai(linha) }
         }
         val loja = RoomStoreRepository(db)
@@ -238,8 +244,8 @@ class TelasSemCorteTest : ShellHarness() {
             loja.setPickup(true)
             loja.saveNeighborhood(Neighborhood("ret2", "Retirar no depósito", 0L, sortOrder = 10, active = false, isPickup = true))
         }
-        passo("lugares de retirada", aba(MainTab.REVENDA)) { it.vai("Retirada na loja") }
-        passo("lugar de retirada", aba(MainTab.REVENDA)) { it.vai("Retirada na loja"); it.vai("Retirar no depósito") }
+        passo("lugares de retirada", aba(MainTab.REVENDA)) { it.vai("Retirar na loja") }
+        passo("lugar de retirada", aba(MainTab.REVENDA)) { it.vai("Retirar na loja"); it.vai("Retirar no depósito") }
         passo("turno", aba(MainTab.REVENDA)) { it.vai("Horário de funcionamento"); it.vai("10:00 às 23:00") }
         passo("turno madrugada", aba(MainTab.REVENDA)) { it.vai("Horário de funcionamento"); it.vai("18:00 às 02:00 · vira a meia-noite") }
         passo("instalacao", AppNavigationState(destination = Destination.Instalacao))

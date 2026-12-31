@@ -296,7 +296,7 @@ internal class ContatosListaTelaTest : ContatosListaHarness() {
         escrever("andre")
         mostra("André Souza")
         naoMostra("Carlos Mendes")
-        escrever("3232")
+        escrever("2009")
         mostra("Distribuidora Gelo")
         naoMostra("André Souza")
 

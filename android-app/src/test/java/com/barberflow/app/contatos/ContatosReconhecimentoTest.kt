@@ -488,11 +488,11 @@ class ContatosReconhecimentoTest {
 
     @Test
     fun `same name with normalized area code and another area code or missing area code stays homonym`() {
-        val joaoNorm34 = ContatoCelular(1, "k-j1", "João", listOf(NumeroContato("90013-1111", "+5534900131111", 2, null)))
-        val joaoDdd11 = contato("k-j2", "João", "(11) 90013-1111")
-        val joaoDdd34 = contato("k-j3", "João", "(34) 90013-1111")
-        val joaoSemDdd = contato("k-j4", "João", "90013-1111")
-        val joaoSemDddSemNove = contato("k-j5", "João", "9000-1111")
+        val joaoNorm34 = ContatoCelular(1, "k-j1", "João", listOf(NumeroContato("98888-1111", "+5534988881111", 2, null)))
+        val joaoDdd11 = contato("k-j2", "João", "(11) 98888-1111")
+        val joaoDdd34 = contato("k-j3", "João", "(34) 98888-1111")
+        val joaoSemDdd = contato("k-j4", "João", "98888-1111")
+        val joaoSemDddSemNove = contato("k-j5", "João", "8888-1111")
 
         // Forma sem DDD nunca casa quando os dois lados têm DDD (inclusive pelo número normalizado).
         assertFalse(saoMesmaPessoa(listOf(joaoNorm34, joaoDdd11)))
@@ -849,10 +849,10 @@ class ContatosReconhecimentoTest {
     @Test
     fun `detectedPhone without ninth digit of same number still matches by name`() {
         val freguesa = cliente("c-ana", "Ana", "", source = "whatsapp", confirmado = true)
-        val chatSemNono = conversa("wa:ana", "Ana", "c-ana", detectedPhone = "553491000001")
+        val chatSemNono = conversa("wa:ana", "Ana", "c-ana", detectedPhone = "553488880001")
 
         val resultado = reconhecer(
-            contato("k-ana", "Ana", "(34) 90016-0001"),
+            contato("k-ana", "Ana", "(34) 98888-0001"),
             clientes = listOf(freguesa),
             conversas = listOf(chatSemNono),
         ).single()

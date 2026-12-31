@@ -80,7 +80,7 @@ class OrderCheckoutTest {
         assertEquals(OrderStep.NEIGHBORHOOD, dNoDeposit.next.step)
         assertTrue(dNoDeposit.reply is OrderReply.ChooseNeighborhood)
 
-        // Com casco → pergunta RETURNABLE_BOTTLE e cobra apenas se responder "3" (para 3 unidades: 1=tenho os 3, 2=só uma parte, 3=não tenho)
+        // Com casco → pergunta RETURNABLE_BOTTLE e cobra apenas os que faltarem (3 unidades: pergunta quantos vazios; "0" = nenhum)
         val withDepositCart = OrderConversationState(
             step = OrderStep.CART,
             orderKey = "k-2",
@@ -88,9 +88,9 @@ class OrderCheckoutTest {
         )
         val dBottle = machine.handle(withDepositCart, OrderInput("1"), ctx) as OrderDecision.Reply
         assertEquals(OrderStep.RETURNABLE_BOTTLE, dBottle.next.step)
-        assertEquals(OrderReply.AskBottleReturn(litraoLine(3)), dBottle.reply)
+        assertEquals(OrderReply.AskBottleReturn(litraoLine(3), askingCount = true), dBottle.reply)
 
-        val dNoBottle = machine.handle(dBottle.next, OrderInput("3"), ctx) as OrderDecision.Reply
+        val dNoBottle = machine.handle(dBottle.next, OrderInput("0"), ctx) as OrderDecision.Reply
         assertEquals(OrderStep.NEIGHBORHOOD, dNoBottle.next.step)
         assertEquals(false, dNoBottle.next.cart.single().customerBringsDeposit)
         assertEquals(1500L, dNoBottle.next.depositCents)

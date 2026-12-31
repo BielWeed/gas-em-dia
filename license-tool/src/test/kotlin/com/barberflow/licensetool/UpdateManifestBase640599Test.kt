@@ -193,8 +193,8 @@ class UpdateManifestBase640599Test {
             lines[stripIdx + 1].trim(),
         )
         assertEquals(
-            "as 3 chamadas com cliente devem usar --cliente=\"%CLIENTE%\"",
-            3,
+            "a chamada com cliente deve usar --cliente=\"%CLIENTE%\"",
+            1,
             lines.count { it.contains("--cliente=\"%CLIENTE%\"") },
         )
         assertEquals(

@@ -228,19 +228,19 @@ class OrderPricingAndLimitsTest {
         val state = OrderConversationState(
             step = OrderStep.RETURNABLE_BOTTLE,
             orderKey = "dep-1",
-            cart = listOf(litraoLine(qty = 3, depositCents = 500L)),
+            cart = listOf(litraoLine(qty = 1, depositCents = 500L)),
             neighborhoodId = AdegaTestFixture.nbCentro.id,
             address = "Rua das Flores, 120",
         )
         val ctx = AdegaTestFixture.context(catalog = catalogWithLitraoDeposit(800L))
 
         val asked = OrderCheckout.askBottleReturn(state, ctx)
-        val expectedLine = litraoLine(qty = 3, depositCents = 800L)
+        val expectedLine = litraoLine(qty = 1, depositCents = 800L)
         assertEquals(OrderReply.AskBottleReturn(expectedLine), asked.reply)
         assertEquals("askBottleReturn recota o deposito atual na linha", 800L, asked.next.cart.single().depositUnitCents)
 
         val prompt = currentPromptOptions(asked.next, ctx)
-        assertTrue("opcoes devem refletir total com casco atual (R$ 56,70): $prompt", prompt.contains("56,70"))
+        assertTrue("opcoes devem refletir total com casco atual (R$ 18,90): $prompt", prompt.contains("18,90"))
     }
 
     @Test

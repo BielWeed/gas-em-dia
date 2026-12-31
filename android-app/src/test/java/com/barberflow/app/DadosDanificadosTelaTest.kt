@@ -287,7 +287,7 @@ class DadosDanificadosTelaTest {
         val (_, tela) = appInteiroComDano()
 
         tela.mostra("O arquivo danificado foi guardado neste celular por até 30 dias")
-        tela.mostra("o cardápio e os pedidos")
+        tela.mostra("os produtos e os pedidos")
         tela.mostra("o que mudou depois da última cópia se perde")
         tela.mostra("Restaurar uma cópia")
         tela.mostra("Começar do zero")
@@ -315,7 +315,7 @@ class DadosDanificadosTelaTest {
 
         tela.tocar("Começar do zero")
         tela.mostra("Começar do zero?")
-        tela.mostra("Os pedidos, o cardápio, os clientes, as configurações da revenda e os contatos bloqueados começam vazios.")
+        tela.mostra("Os pedidos, os produtos, os clientes, as configurações da revenda e os contatos bloqueados começam vazios.")
         val dialogo = textos().joinToString("\n").lowercase()
         assertFalse("diálogo não pode falar de barbearia: $dialogo", dialogo.contains("agend") || dialogo.contains("serviço"))
         assertTrue(marca.contains("arquivo"))

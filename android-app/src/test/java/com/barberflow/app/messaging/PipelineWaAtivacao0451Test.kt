@@ -355,11 +355,12 @@ class PipelineWaAtivacao0451Test {
         val accepted = listOf(
             "teste gas em dia",
             "*TESTE GAS EM DIA*",
-            "tes\u200Bte ade\u3164ga flow!",
-            "\u00A0Teste\u202Fadega\u2060 flow\uFEFF",
+            "tes\u200Bte g\u3164as em dia!",
+            "Teste Gás em Dia",
+            "\u00A0Teste\u202Fgas\u2060 em dia\uFEFF",
             "teste\uDB40\uDC20 gas em dia",
             "teste\u00AD\u034F\u180E\u2061\uFE0E gas em dia",
-            "teste\u3000adega\u0085flow",
+            "teste\u3000gas\u0085em dia",
         )
         for (cmd in accepted) {
             assertTrue("deveria aceitar '$cmd'", TestReplyProcessor.isTestCommand(cmd))

@@ -237,7 +237,7 @@ class ProcessorInfraGuardsTest {
         assertTrue(hasInboundEvent("m2-thanks"))
         assertEquals(1, orderCount())
         assertEquals("SENT", db.dao().outboxMessage("reply:m1-confirm")?.state)
-        assertTrue(fake.sent.drop(repliesBefore).first().second.contains("recebido"))
+        assertTrue(fake.sent.drop(repliesBefore).first().second.contains("anotado"))
     }
 
     @Test
@@ -1001,7 +1001,7 @@ class ProcessorInfraGuardsTest {
         assertEquals(SendResult.Sent, processor(at = t + 200L).process(batch(confirm, media)))
         assertEquals("SENT", db.dao().outboxMessage("reply:e1-confirm")?.state)
         assertEquals(repliesBefore + 1, fake.sent.size)
-        assertTrue(fake.sent.last().second.contains("recebido"))
+        assertTrue(fake.sent.last().second.contains("anotado"))
         assertEquals(1, orderCount())
     }
 
@@ -1040,7 +1040,7 @@ class ProcessorInfraGuardsTest {
         val thanks = event("e3-thanks", "obrigado", time = t + 500L)
         assertEquals(SendResult.Sent, processor(at = t + 500L).process(batch(confirm, thanks)))
         assertEquals("SENT", db.dao().outboxMessage("reply:e3-confirm")?.state)
-        assertTrue(fake.sent.drop(repliesBefore).first().second.contains("recebido"))
+        assertTrue(fake.sent.drop(repliesBefore).first().second.contains("anotado"))
         assertEquals("o reenvio não duplica o pedido", 1, orderCount())
     }
 
@@ -1400,7 +1400,7 @@ class ProcessorInfraGuardsTest {
         assertEquals(SendResult.Sent, result)
         assertEquals("não repete a espera no segundo item", 1, pacingCalls)
         assertEquals(1, dispatched.size)
-        assertTrue(dispatched.single().contains("recebido"))
+        assertTrue(dispatched.single().contains("anotado"))
         assertEquals("SENT", db.dao().outboxMessage("reply:confirm-after-change")?.state)
         assertEquals(
             "o segundo item que cai em DEFER depois do primeiro envio é cancelado, nunca fica PENDING",
@@ -1515,7 +1515,7 @@ class ProcessorInfraGuardsTest {
             ?.getCharSequence("reply")
             ?.toString()
         assertNotNull(dispatchedText)
-        assertTrue("confirmação válida não pode ser descartada pela espera: $dispatchedText", dispatchedText!!.contains("recebido"))
+        assertTrue("confirmação válida não pode ser descartada pela espera: $dispatchedText", dispatchedText!!.contains("anotado"))
     }
 
     /**

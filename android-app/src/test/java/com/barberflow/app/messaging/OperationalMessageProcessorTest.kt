@@ -1940,7 +1940,7 @@ class OperationalMessageProcessorTest {
         assertTrue(OrderStore(db).ordersBetween(0L, Long.MAX_VALUE).isEmpty())
         assertEquals("REVIEW", db.dao().conversation(chat)?.step)
         assertEquals(repliesBefore + 1, fake.sent.size)
-        assertTrue(fake.sent.last().second.contains("*Pagamento:* Cartão na maquininha"))
+        assertTrue(fake.sent.last().second.contains("💳 Cartão na maquininha"))
     }
 
     @Test fun `label block still silences customer after small backward clock correction when message is newer than lastProcessedAt`() = runBlocking {

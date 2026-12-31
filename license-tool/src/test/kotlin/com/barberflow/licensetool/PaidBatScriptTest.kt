@@ -2,7 +2,6 @@ package com.barberflow.licensetool
 
 import com.barberflow.licensing.DeviceCode
 import java.io.File
-import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.jar.JarEntry
@@ -17,8 +16,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 /**
- * O `Gerar-Codigo-Gas-em-Dia.bat`: forma do arquivo (CRLF, sem acento, `DisableDelayedExpansion`, menu 1 a 5,
- * limite de 30 tentativas, `--do-zero`, aviso do app 0.2.7) e, no Windows, o fluxo de verdade rodado por
+ * O `Gerar-Codigo-Gas-em-Dia.bat`: forma do arquivo (CRLF, sem acento, `DisableDelayedExpansion`, só
+ * código permanente, porque a venda é única) e, no Windows, o fluxo de verdade rodado por
  * `cmd.exe` contra um cofre falso (USERPROFILE temporário, área de transferência falsa).
  */
 class PaidBatScriptTest {
@@ -52,151 +51,50 @@ class PaidBatScriptTest {
     }
 
     @Test
-    fun bat_menuHasFiveOptionsWithoutDefaultAndTheThirtyTriesLimit() {
+    fun bat_onlyMakesPermanentCodes() {
         val text = batText()
-        for (line in listOf(
-            "echo   1 - Permanente (venda)",
-            "echo   2 - Teste gratis (7 dias)",
-            "echo   3 - Mensal (1 mes)",
-            "echo   4 - Trimestral (3 meses)",
-            "echo   5 - Semestral (6 meses)",
-        )) {
-            assertTrue("falta a linha do menu: $line", text.lines().any { it.trim() == line })
+        for (gone in listOf("TIPO", "MESES", "--consultar", "--do-zero", "Mensal", "MENSAL", "Teste gratis", "teste --")) {
+            assertFalse("a venda e unica: o .bat nao pode falar de '$gone'", text.contains(gone))
         }
-        assertTrue(text.contains("if \"%TIPO%\"==\"3\""))
-        assertTrue(text.contains("if \"%TIPO%\"==\"4\""))
-        assertTrue(text.contains("if \"%TIPO%\"==\"5\""))
-        // Sem opção padrão: o menu não tem atalho para quando o Enter vem vazio.
-        assertFalse(text.contains("if not defined TIPO set \"TIPO="))
-        assertTrue("limite de 30 no menu", text.contains("if %TIPO_TRIES% GEQ 30"))
-        assertTrue("limite de 30 no S/N", Regex("if %[A-Z_]*TRIES% GEQ 30").findAll(text).count() >= 2)
-    }
-
-    @Test
-    fun bat_paidFlowConsultsBeforeGeneratingAndNGeneratesWithDoZero() {
-        val text = batText()
-        assertTrue(text.contains("--meses \"%MESES%\" --consultar"))
-        assertTrue(text.contains("--do-zero"))
-        assertTrue(text.contains("0.2.7 ou mais nova"))
-        assertTrue(text.contains("Este aparelho ja tem plano ate"))
-        assertTrue(text.contains("Confirma? (S/N)"))
-        // O texto de "PRONTO" usa o nome do plano (no teste ele não aparece: sem PowerShell o .bat mostra o código na tela).
-        assertTrue(text.contains("echo   PRONTO! O codigo %PLAN_LABEL% foi COPIADO."))
-        for (label in listOf("MENSAL (1 mes)", "TRIMESTRAL (3 meses)", "SEMESTRAL (6 meses)")) {
-            assertTrue("falta o nome do plano $label", text.contains("set \"PLAN_LABEL=$label\""))
-        }
-        assertTrue(text.contains("set \"MESES=1\"") && text.contains("set \"MESES=3\"") && text.contains("set \"MESES=6\""))
+        val calls = text.lines().filter { it.contains("com.barberflow.licensetool.MainKt") }
+        assertEquals("uma chamada com nome de cliente e uma sem", 2, calls.size)
+        assertTrue(calls.toString(), calls.all { it.contains("MainKt gerar \"%DEVICE_CODE%\"") })
+        assertTrue(text.contains("echo   PRONTO! O codigo de ativacao foi COPIADO."))
     }
 
     // ---------------------------------------------------------------- o fluxo de verdade (só Windows)
 
     @Test
-    fun run_monthlyForNewDeviceDoesNotAskAndEmitsATokenThatVencesInOneCalendarMonth() {
+    fun run_generatesOnePermanentCodeAndRegistersTheCustomer() {
         val env = windowsEnv()
-        val before = Instant.now()
-        val result = env.run("3", deviceCode, "")
-        val after = Instant.now()
-
+        val result = env.run(deviceCode, "Cliente de Teste")
         assertEquals(result.output, 0, result.exit)
-        assertFalse("sem plano anterior não pergunta S/N", result.output.contains("Confirma? (S/N)"))
-        assertTrue("avisa a versão do app", result.output.contains("0.2.7 ou mais nova"))
-        val token = result.token()
-        assertEquals("monthly", claimsOf(token)["plan"])
-        val expected = setOf(paidExpiry(before, 1, null), paidExpiry(after, 1, null))
-        assertTrue("vence em 1 mês de calendário: ${claimsOf(token)["expiresAt"]}", Instant.parse(claimsOf(token)["expiresAt"] as String) in expected)
-        assertEquals(listOf("mensal"), env.registerRows().map { it[5] })
+        assertEquals("lifetime", claimsOf(result.token())["plan"])
+        val row = env.registerRows().single()
+        assertEquals("permanente", row[5])
+        assertEquals("Cliente de Teste", row[1])
     }
 
     @Test
-    fun run_withActivePlanAsksSimNaoAndSIMSumsFromTheOldExpiry() {
+    fun run_worksWithoutCustomerName() {
         val env = windowsEnv()
-        val previous = env.seedPaid(device, 6) // vence daqui a 6 meses
-        val before = Instant.now()
-        // "x" e vazio não são resposta: pergunta de novo. "s" minúsculo vale.
-        val result = env.run("4", deviceCode, "", "x", "", "s")
-        val after = Instant.now()
-
+        val result = env.run(deviceCode, "")
         assertEquals(result.output, 0, result.exit)
-        assertTrue(result.output, result.output.contains("Este aparelho ja tem plano ate"))
-        assertTrue(result.output.contains("Confirma? (S/N)"))
-        assertTrue("outra resposta pergunta de novo", result.output.contains("Nao entendi"))
-        val token = result.token()
-        val expiresAt = Instant.parse(claimsOf(token)["expiresAt"] as String)
-        assertTrue(
-            "soma 3 meses a partir do vencimento anterior",
-            expiresAt in setOf(paidExpiry(before, 3, previous), paidExpiry(after, 3, previous)),
-        )
-        assertEquals("a consulta não gravou nada: só o código semeado e o novo", listOf("mensal", "trimestral"), env.registerRows().map { it[5] })
+        assertEquals("lifetime", claimsOf(result.token())["plan"])
+        assertEquals(1, env.registerRows().size)
     }
 
     @Test
-    fun run_withActivePlanAnsweringNGeneratesWithDoZeroFromToday() {
+    fun run_withoutOrWithWrongDeviceCodeGeneratesNothing() {
         val env = windowsEnv()
-        val previous = env.seedPaid(device, 6)
-        val before = Instant.now()
-        val result = env.run("5", deviceCode, "Cliente de Teste", "N")
-        val after = Instant.now()
-
-        assertEquals(result.output, 0, result.exit)
-        val token = result.token()
-        val expiresAt = Instant.parse(claimsOf(token)["expiresAt"] as String)
-        val fromToday = setOf(paidExpiry(before, 6, null), paidExpiry(after, 6, null))
-        assertTrue("N conta de hoje: $expiresAt", expiresAt in fromToday)
-        assertNotEquals("e não soma ao anterior", paidExpiry(before, 6, previous), expiresAt)
-        val rows = env.registerRows()
-        assertEquals(listOf("mensal", "semestral"), rows.map { it[5] })
-        assertEquals("Cliente de Teste", rows[1][1])
-    }
-
-    @Test
-    fun run_menuGivesUpAfterThirtyInvalidAnswersAndGeneratesNothing() {
-        val env = windowsEnv()
-        val result = env.run(*Array(40) { "9" })
-        assertEquals(result.output, 2, result.exit)
-        assertTrue(result.output, result.output.contains("Nenhuma opcao valida foi escolhida"))
-        // Desiste na 30a resposta ruim: 30 perguntas, 29 "Nao entendi" (e não mais: o limite é o que está sendo provado).
-        assertEquals(30, Regex("Digite 1, 2, 3, 4 ou 5 e aperte Enter: ").findAll(result.output).count())
-        assertEquals(29, Regex("Nao entendi").findAll(result.output).count())
-        assertFalse("nenhum código foi mostrado", result.hasToken())
-        assertFalse(env.registerFile.exists())
-    }
-
-    @Test
-    fun run_sNGivesUpAfterThirtyInvalidAnswersAndGeneratesNothing() {
-        val env = windowsEnv()
-        env.seedPaid(device, 6)
-        val rowsBefore = env.registerRows().size
-        val result = env.run("3", deviceCode, "", *Array(40) { "talvez" })
-        assertEquals(result.output, 2, result.exit)
-        assertFalse("nenhum código foi mostrado", result.hasToken())
-        assertEquals("nenhuma linha nova", rowsBefore, env.registerRows().size)
-        assertEquals(30, Regex("Digite S ou N e aperte Enter: ").findAll(result.output).count())
-        assertEquals(29, Regex("Nao entendi").findAll(result.output).count())
-    }
-
-    @Test
-    fun run_unreadableRegisterStopsBeforeAskingAndGeneratesNothing() {
-        val env = windowsEnv()
-        env.registerFile.mkdirs() // pasta no lugar do registro: ilegível
-        val result = env.run("3", deviceCode, "")
-        assertNotEquals(result.output, 0, result.exit)
-        assertTrue(result.output, result.output.contains("Nao consegui ler o registro de vendas"))
-        assertFalse(result.output.contains("Confirma? (S/N)"))
-        assertFalse("nenhum código foi mostrado", result.hasToken())
-    }
-
-    @Test
-    fun run_permanentAndTrialOptionsStillWork() {
-        val env = windowsEnv()
-        val perm = env.run("1", deviceCode, "")
-        assertEquals(perm.output, 0, perm.exit)
-        assertEquals("lifetime", claimsOf(perm.token())["plan"])
-        assertFalse("permanente não pede a versão 0.2.7", perm.output.contains("0.2.7"))
-        val trial = env.run("2", deviceCode, "")
-        assertEquals(trial.output, 0, trial.exit)
-        assertEquals("trial", claimsOf(trial.token())["plan"])
-        assertTrue(trial.output, trial.output.contains("0.2.6 ou mais nova"))
-        assertEquals(listOf("permanente", "teste"), env.registerRows().map { it[5] })
+        val empty = env.run("")
+        assertEquals(empty.output, 2, empty.exit)
+        assertTrue(empty.output, empty.output.contains("Nao recebi nenhum codigo"))
+        val wrong = env.run("codigo-errado", "")
+        assertNotEquals(wrong.output, 0, wrong.exit)
+        assertTrue(wrong.output, wrong.output.contains("Nenhum codigo de ativacao foi gerado"))
+        assertFalse("nenhum codigo foi mostrado", empty.hasToken() || wrong.hasToken())
+        assertTrue(env.registerRows().isEmpty())
     }
 
     // ---------------------------------------------------------------- apoio
@@ -205,9 +103,6 @@ class PaidBatScriptTest {
 
     private fun claimsOf(token: String): Map<String, Any?> =
         SimpleJson.parseObject(String(java.util.Base64.getUrlDecoder().decode(token.split('.')[1]), Charsets.UTF_8))
-
-    /** Vencimento esperado (mesma função do gerador): [months] meses de calendário em SP, sobre [previous] se houver. */
-    private fun paidExpiry(now: Instant, months: Int, previous: Instant?): Instant = paidExpiresAt(now, months, previous)
 
     private fun locateBat(): File {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
@@ -244,21 +139,6 @@ class PaidBatScriptTest {
             work.mkdirs()
             batFile.copyTo(File(work, batFile.name))
             packClasspathInto(lib)
-        }
-
-        /** Põe no registro um código PAGO deste aparelho (como se vendido hoje), e devolve o vencimento dele. */
-        fun seedPaid(deviceId: UUID, months: Int): Instant {
-            val issuer = ActivationIssuer(privateKeyAndKid.first, privateKeyAndKid.second)
-            val paid = issuer.issuePaid(deviceId, months)
-            KeyVault(vaultDir).record(
-                deviceCode = DeviceCode.format(deviceId),
-                licenseId = "semeado",
-                token = paid.token,
-                tipo = KeyVault.TYPE_MONTHLY,
-                vence = paid.expiresAt.toString(),
-                emitidoEm = paid.issuedAt,
-            )
-            return paid.expiresAt
         }
 
         /**

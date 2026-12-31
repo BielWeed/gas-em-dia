@@ -191,7 +191,7 @@ class ParsersUnicodeContatos0453Test {
         assertFalse(conflictBatch.events.single().own)
 
         // Ramo anônimo (key em branco ou uri name: + 1024) com mesmo nome de self é recusado.
-        val blankKeySameName = Person.Builder().setName("\u200EAdega").setKey("   ").build()
+        val blankKeySameName = Person.Builder().setName("\u200ERevenda").setKey("   ").build()
         assertNull(
             NotificationParser.parse(
                 "com.whatsapp.w4b",

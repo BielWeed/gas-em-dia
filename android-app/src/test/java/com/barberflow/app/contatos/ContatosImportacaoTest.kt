@@ -5049,8 +5049,8 @@ class ContatosImportacaoTest {
     @Test
     fun `the number informed by whatsapp without the ninth digit is the same person and is blocked`() {
         val chatAna = "wa:" + "e1".repeat(32)
-        runBlocking { dao.saveMessagingBinding(conversa(chatAna, "Ana").copy(detectedPhone = "553491000001")) }
-        val ana = contato("k-ana-nono", "Ana", "(34) 90016-0001")
+        runBlocking { dao.saveMessagingBinding(conversa(chatAna, "Ana").copy(detectedPhone = "553488880001")) }
+        val ana = contato("k-ana-nono", "Ana", "(34) 98888-0001")
 
         recibo(gravar(daTela(listOf(ana), cliqueBloquear(ana)), listOf(ana)))
 

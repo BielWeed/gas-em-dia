@@ -252,7 +252,7 @@ object NotificationParser {
         } else {
             null
         }
-        fun command(value: CharSequence?) = value?.toString()?.trim()?.lowercase(java.util.Locale.ROOT) == "teste gas em dia"
+        fun command(value: CharSequence?) = value?.toString()?.trim()?.lowercase(java.util.Locale.ROOT)?.replace("gás", "gas") == "teste gas em dia"
         fun yes(value: Boolean) = if (value) "sim" else "não"
         val rawLast = raw.lastOrNull() as? Bundle
         val lastPerson = last?.person

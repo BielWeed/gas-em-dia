@@ -184,7 +184,7 @@ class CopiaScreenTest {
         assertTrue(
             "Diálogo deve informar os dados da revenda, exclusão preservada, jeito de falar e pagamento; tinha: $texts",
             combined.contains(
-                "Os clientes, o cardápio, os bairros, os pedidos e as configurações da revenda deste celular serão substituídos pelo arquivo escolhido. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica pausado. O arquivo deve ser uma cópia do Gás em Dia de até 25 MB.",
+                "Os clientes, os produtos, os bairros, os pedidos e as configurações da revenda deste celular serão substituídos pelo arquivo escolhido. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica pausado. O arquivo deve ser uma cópia do Gás em Dia de até 25 MB.",
             ),
         )
         assertTrue(
@@ -209,17 +209,17 @@ class CopiaScreenTest {
         val screenCombined = allTexts(activity).joinToString("\n")
         assertTrue(
             screenCombined.contains(
-                "Guarde uma cópia dos pedidos, do cardápio, dos clientes e das configurações da revenda fora do celular. Se trocar de aparelho, é só restaurar. No outro celular, o robô precisa de um código novo, então é bom pedir antes a quem vendeu o app.",
+                "Guarde uma cópia dos pedidos, dos produtos, dos clientes e das configurações da revenda fora do celular. Se trocar de aparelho, é só restaurar. No outro celular, o robô precisa de um código novo, então é bom pedir antes a quem vendeu o app.",
             ),
         )
         assertTrue(
             screenCombined.contains(
-                "Restaurar substitui os pedidos, o cardápio, os clientes e os dados atuais da revenda deste celular. Faça uma cópia antes se precisar guardar o que já existe.",
+                "Restaurar substitui os pedidos, os produtos, os clientes e os dados atuais da revenda deste celular. Faça uma cópia antes se precisar guardar o que já existe.",
             ),
         )
         assertTrue(
             screenCombined.contains(
-                "Apaga clientes, cardápio, bairros, pedidos e configurações da revenda deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.",
+                "Apaga clientes, produtos, bairros, pedidos e configurações da revenda deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.",
             ),
         )
         assertFalse(screenCombined.contains("Apagar todos os dados", ignoreCase = true))
@@ -230,7 +230,7 @@ class CopiaScreenTest {
         assertTrue(dialogCombined.contains("Apagar dados deste aparelho?"))
         assertTrue(
             dialogCombined.contains(
-                "Clientes, cardápio, bairros, pedidos e configurações da revenda serão apagados deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.",
+                "Clientes, produtos, bairros, pedidos e configurações da revenda serão apagados deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.",
             ),
         )
         assertFalse(dialogCombined.contains("Apagar tudo", ignoreCase = true))

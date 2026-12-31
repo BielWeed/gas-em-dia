@@ -157,7 +157,7 @@ class RealPhoneR6Test : OwnerNoticeHarness() {
             assertEquals(SendResult.Sent, result)
             assertEquals("SENT", db.dao().outboxMessage("reply:j2-confirm")?.state)
             assertEquals(1, sent().size)
-            assertTrue("confirmação deve sair dentro da janela de 30 min: ${sent()}", sent().single().contains("Pedido #14 recebido"))
+            assertTrue("confirmação deve sair dentro da janela de 30 min: ${sent()}", sent().single().contains("Pedido #14 anotado"))
             assertTrue(settings.dismissedConfirmationWarnings.isEmpty())
         } finally {
             freshDispatcher.stopAndJoin()
@@ -304,7 +304,7 @@ class RealPhoneR6Test : OwnerNoticeHarness() {
         assertEquals(SendResult.Sent, proc().process(batch(chat, confirmEvent)))
         assertEquals("SENT", db.dao().outboxMessage("reply:j3-disconnect")?.state)
         assertEquals(1, sent().size)
-        assertTrue(sent().single().contains("Pedido #14 recebido"))
+        assertTrue(sent().single().contains("Pedido #14 anotado"))
 
         // Controle: pausa real da dona continua cancelando a resposta.
         t += 2_000L

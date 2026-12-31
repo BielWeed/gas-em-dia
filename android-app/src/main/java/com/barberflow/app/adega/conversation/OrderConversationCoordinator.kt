@@ -344,7 +344,9 @@ class OrderConversationCoordinator(
 
             // (2-bis) A tela deste passo ainda está na fila, de um lote anterior (ou foi reapresentada): o que o cliente
             // mandou responde a tela velha. Não escolhe nem grava nada, e a MESMA linha é entregue agora.
-            if (screen == Screen.QUEUED && state.step.answersAScreen() && !isGlobalCommand(normalized, turn.body)) {
+            // Em "Quantos vasilhames vazios?" o 0 é "nenhum", não o comando de voltar.
+            val zeroIsACount = state.step == OrderStep.RETURNABLE_BOTTLE && state.askingEmptyCount && normalized == "0"
+            if (screen == Screen.QUEUED && state.step.answersAScreen() && (zeroIsACount || !isGlobalCommand(normalized, turn.body))) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
                     reply = null,

@@ -368,11 +368,11 @@ class ContatosLeitorTest {
 
     @Test
     fun `mesmoTelefoneSemDuvidaDeDdd compares area codes when both have one and refuses doubt`() {
-        val semDddNormalizado34 = NumeroContato("90013-1111", "+5534900131111", Phone.TYPE_MOBILE, null)
-        val comDdd11 = NumeroContato("(11) 90013-1111", null, Phone.TYPE_MOBILE, null)
-        val comDdd34 = NumeroContato("(34) 90013-1111", null, Phone.TYPE_MOBILE, null)
-        val semDdd = NumeroContato("90013-1111", null, Phone.TYPE_MOBILE, null)
-        val semDddSemNove = NumeroContato("9000-1111", null, Phone.TYPE_MOBILE, null)
+        val semDddNormalizado34 = NumeroContato("98888-1111", "+5534988881111", Phone.TYPE_MOBILE, null)
+        val comDdd11 = NumeroContato("(11) 98888-1111", null, Phone.TYPE_MOBILE, null)
+        val comDdd34 = NumeroContato("(34) 98888-1111", null, Phone.TYPE_MOBILE, null)
+        val semDdd = NumeroContato("98888-1111", null, Phone.TYPE_MOBILE, null)
+        val semDddSemNove = NumeroContato("8888-1111", null, Phone.TYPE_MOBILE, null)
 
         assertFalse(mesmoTelefoneSemDuvidaDeDdd(semDddNormalizado34, comDdd11))
         assertTrue(mesmoTelefoneSemDuvidaDeDdd(semDddNormalizado34, comDdd34))

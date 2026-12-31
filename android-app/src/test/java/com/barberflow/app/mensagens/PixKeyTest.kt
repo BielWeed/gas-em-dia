@@ -25,7 +25,7 @@ class PixKeyTest {
 
     @Test
     fun `cpf with mask is accepted only with valid check digits`() {
-        assertEquals("52900564725", normalizePixKey("529.982.247-25"))
+        assertEquals("52998224725", normalizePixKey("529.982.247-25"))
         assertEquals("34999990059", normalizePixKey("349.999.900-59"))
         assertNull(normalizePixKey("123.456.789-01"))
         assertNull(normalizePixKey("111.111.111-11"))
@@ -40,8 +40,8 @@ class PixKeyTest {
     @Test
     fun `eleven digits that read both as cpf and cellphone are refused in every unmasked spelling`() {
         assertTrue(isValidCpf("34999990059"))
-        assertTrue(isValidCpf("52900564725"))
-        listOf("34999990059", "34 99999 0059", "34 9 9999-0059", "3499999-0059", "34 99999-0059", "34-99999-0059", "52900564725", "529 982 247-25")
+        assertTrue(isValidCpf("52998224725"))
+        listOf("34999990059", "34 99999 0059", "34 9 9999-0059", "3499999-0059", "34 99999-0059", "34-99999-0059", "52998224725", "529 982 247-25")
             .forEach { assertNull(it, normalizePixKey(it)) }
     }
 
@@ -82,7 +82,7 @@ class PixKeyTest {
     fun `describes the saved key so the owner can check it`() {
         assertEquals("E-mail", describePixKey("a@b.com"))
         assertEquals("Celular", describePixKey("+5534999991234"))
-        assertEquals("CPF", describePixKey("52900564725"))
+        assertEquals("CPF", describePixKey("52998224725"))
         assertEquals("CNPJ", describePixKey("11222333000181"))
         assertEquals("CNPJ", describePixKey("12ABC34501DE35"))
         assertEquals("Chave aleatória", describePixKey("550e8400-e29b-41d4-a716-446655440000"))
@@ -210,7 +210,7 @@ class PixKeyTest {
         // Controle: celular brasileiro (+55) e outras chaves continuam com o rótulo de sempre.
         assertFalse(isForeignPhoneKey("+5534999991234"))
         assertEquals("Celular", describePixKey("+5534999991234"))
-        assertFalse(isForeignPhoneKey("52900564725"))
+        assertFalse(isForeignPhoneKey("52998224725"))
         assertFalse(isForeignPhoneKey("a@b.com"))
     }
 
@@ -236,7 +236,7 @@ class PixKeyTest {
         assertEquals("+5534999991234", normalizePixKey("\u200E+55\u00A034\u00A099999-1234\u202C"))
         assertEquals("+5534999991234", normalizePixKey("\uFEFF(34)\u202F99999-1234\u200F"))
         assertEquals("+5534999991234", normalizePixKey("\u00AD\u2066+55\u200734\u00A099999-1234\u2069"))
-        assertEquals("52900564725", normalizePixKey("\u200E529.982.247-25\u200F"))
+        assertEquals("52998224725", normalizePixKey("\u200E529.982.247-25\u200F"))
         assertEquals("11222333000181", normalizePixKey("\u200B11.222.333/0001-81\uFEFF"))
         assertEquals("12ABC34501DE35", normalizePixKey("\u200E12.abc.345/01de-35\u202C"))
         assertEquals("550e8400-e29b-41d4-a716-446655440000", normalizePixKey("\u200E550E8400-E29B-41D4-A716-446655440000\u200F"))

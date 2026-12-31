@@ -244,7 +244,7 @@ class BatKeyVaultHardening05101Test {
         val obsoleteJar = File(toolLib, "obsoleto-velho.jar").apply { writeText("stale", Charsets.US_ASCII) }
         writeFakeSuccessGradlew(project, "new-tool", "new-core")
 
-        val result = runBat(project, home, fakeJava, "1", "")
+        val result = runBat(project, home, fakeJava, "")
 
         assertEquals(result.output, 2, result.exit)
         assertTrue("deve reconstruir quando fonte é mais novo: ${result.output}", result.output.contains("Reconstruindo a ferramenta"))
@@ -315,7 +315,7 @@ class BatKeyVaultHardening05101Test {
         val obsoleteJar = File(toolLib, "obsoleto-velho.jar").apply { writeText("stale", Charsets.US_ASCII) }
         writeFakeSuccessGradlew(project, "rebuilt-tool", "rebuilt-core")
 
-        val result = runBat(project, home, fakeJava, "1", "")
+        val result = runBat(project, home, fakeJava, "")
 
         assertEquals(result.output, 2, result.exit)
         assertFalse("não deve rodar gradlew quando fontes são mais antigos que o dist", File(project, "gradle-called.txt").exists())
@@ -363,7 +363,7 @@ class BatKeyVaultHardening05101Test {
         File(toolLib, "licensing-core.jar").writeText("same-core", Charsets.US_ASCII)
         writeFakeSuccessGradlew(project, "rebuilt-tool", "rebuilt-core")
 
-        val result = runBat(project, home, fakeJava, "1", "")
+        val result = runBat(project, home, fakeJava, "")
 
         assertEquals(result.output, 2, result.exit)
         assertFalse("arquivo mais novo só em src\\test nunca deve disparar gradlew", File(project, "gradle-called.txt").exists())

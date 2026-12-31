@@ -61,7 +61,7 @@ class ClearYesProcessorTest : OwnerNoticeHarness() {
         assertEquals("REVIEW", step())
         say("ok")
         assertEquals(0, orders())
-        assertTrue(last(), "Confira seu pedido" in last())
+        assertTrue(last(), "Confira antes de confirmar" in last())
         say("beleza")
         assertEquals(1, orders())
     }
@@ -93,10 +93,10 @@ class ClearYesProcessorTest : OwnerNoticeHarness() {
         toReview()
         say("status")
         assertEquals("REVIEW", step())
-        assertFalse(last(), "Confira seu pedido" in last())
+        assertFalse(last(), "Confira antes de confirmar" in last())
         say("ok")
         assertEquals(2, orders())
-        assertTrue(last(), "Confira seu pedido" in last())
+        assertTrue(last(), "Confira antes de confirmar" in last())
         say("beleza")
         assertEquals(3, orders())
     }
@@ -125,7 +125,7 @@ class ClearYesProcessorTest : OwnerNoticeHarness() {
         assertEquals(label, "REVIEW", step())
         assertEquals("$label fechou sem a mudança", 0, orders())
         // Quem já recebeu o resumo de novo confirma de primeira, com palavra ou com número.
-        if ("Confira seu pedido" !in last()) say("ok")
+        if ("Confira antes de confirmar" !in last()) say("ok")
         say(if (seq % 2 == 0) "ok" else "1")
         assertEquals(label, 1, orders())
     }
@@ -151,7 +151,7 @@ class ClearYesProcessorTest : OwnerNoticeHarness() {
         assertEquals("FAILED", db.dao().outboxMessage("reply:${change.eventKey}")?.state)
         t += 10_000L
         processor(now = { t + 1_000L }).process(batch(chat, change, msg(yes, t)))
-        assertTrue(last(), "Confira seu pedido" in last())
+        assertTrue(last(), "Confira antes de confirmar" in last())
         nextOkConfirms(yes)
     }
 
@@ -160,7 +160,7 @@ class ClearYesProcessorTest : OwnerNoticeHarness() {
         val change = msg("tira uma cerveja", t)
         processor(now = { t + 3_000L }).process(batch(chat, change))
         processor(now = { t + 5_000L }).process(batch(chat, change, msg(yes, t + 1_000L)))
-        assertTrue(last(), "Confira seu pedido" in last())
+        assertTrue(last(), "Confira antes de confirmar" in last())
         nextOkConfirms(yes)
     }
 
@@ -168,7 +168,7 @@ class ClearYesProcessorTest : OwnerNoticeHarness() {
     private fun silentThen(silence: suspend () -> Unit) = eachConfirmation { yes ->
         silence()
         say(yes)
-        assertTrue("$yes: ${last()}", "Confira seu pedido" in last())
+        assertTrue("$yes: ${last()}", "Confira antes de confirmar" in last())
         nextOkConfirms(yes)
     }
 
@@ -186,7 +186,7 @@ class ClearYesProcessorTest : OwnerNoticeHarness() {
         ManualNotifyEcho.record(db, chat, "Seu pedido saiu para entrega!")
         t += 10_000L
         processor(now = { t + 1_000L }).process(batch(chat, change, msg(yes, t)))
-        assertTrue("$yes: ${last()}", "Confira seu pedido" in last())
+        assertTrue("$yes: ${last()}", "Confira antes de confirmar" in last())
         nextOkConfirms(yes)
     }
 
@@ -211,7 +211,7 @@ class ClearYesProcessorTest : OwnerNoticeHarness() {
         val change = msg("tira uma cerveja", t)
         t += 6 * 60_000L
         processor(now = { t + 1_000L }).process(batch(chat, change, msg(yes, t)))
-        assertTrue("$yes: ${last()}", "Confira seu pedido" in last())
+        assertTrue("$yes: ${last()}", "Confira antes de confirmar" in last())
         // A mudança antiga continua na notificação: não pode prender o cliente no resumo.
         t += 10_000L
         processor(now = { t + 1_000L }).process(batch(chat, change, msg("1", t)))
@@ -242,7 +242,7 @@ class ClearYesProcessorTest : OwnerNoticeHarness() {
         val typedAt = t + 1_000L
         processor(now = { t + 4_000L }).process(batch(chat, event("late", "ok", typedAt)))
         assertEquals(0, orders())
-        assertTrue(last(), "Confira seu pedido" in last())
+        assertTrue(last(), "Confira antes de confirmar" in last())
         say("1")
         assertEquals(1, orders())
     }

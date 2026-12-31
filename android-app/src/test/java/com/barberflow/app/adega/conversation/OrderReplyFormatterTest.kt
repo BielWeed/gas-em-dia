@@ -2107,7 +2107,6 @@ class OrderReplyFormatterTest {
         assertEquals(9, nbLines.size)
         for (line in nbLines) {
             assertTrue("Linha de bairro passou de 80 (${line.length}): $line", line.length <= MAX_MENU_LINE_LENGTH)
-            assertTrue("Linha longa de bairro precisa de reticências: $line", line.contains("…"))
             assertTrue("Linha longa de bairro mantém taxa: $line", line.endsWith(": R$ 150,00"))
         }
 

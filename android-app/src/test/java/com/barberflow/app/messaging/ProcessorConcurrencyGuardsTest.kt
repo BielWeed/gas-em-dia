@@ -201,7 +201,7 @@ class ProcessorConcurrencyGuardsTest {
                 assertEquals(1, confirmResults.count { it == SendResult.Sent })
                 assertEquals(1, confirmResults.count { it == null })
                 assertEquals(repliesBeforeConfirm + 1, adapter.repliesFor(chat).size)
-                assertTrue(adapter.repliesFor(chat).last().contains("recebido"))
+                assertTrue(adapter.repliesFor(chat).last().contains("anotado"))
                 val confirmOutbox = requireNotNull(db.dao().outboxMessage("reply:c3-dup-confirm"))
                 assertEquals("SENT", confirmOutbox.state)
                 assertEquals(1, confirmOutbox.attempts)
@@ -365,7 +365,7 @@ class ProcessorConcurrencyGuardsTest {
                 )
                 val postResume = adapter.repliesFor(chatResume).drop(repliesBefore)
                 assertEquals(1, postResume.size)
-                assertFalse("depois de retomar não se reenvia a confirmação velha", postResume.single().contains("recebido"))
+                assertFalse("depois de retomar não se reenvia a confirmação velha", postResume.single().contains("anotado"))
 
                 // Parte B: Trocar cliente cancela a confirmação pendente e isola o cliente novo.
                 val chatRelink = chatId(14, 1)
@@ -393,7 +393,7 @@ class ProcessorConcurrencyGuardsTest {
                 )
                 val postRelink = adapter.repliesFor(chatRelink).drop(repliesBeforeRelink)
                 assertEquals(1, postRelink.size)
-                assertFalse(postRelink.single().contains("recebido"))
+                assertFalse(postRelink.single().contains("anotado"))
             }
         }
 

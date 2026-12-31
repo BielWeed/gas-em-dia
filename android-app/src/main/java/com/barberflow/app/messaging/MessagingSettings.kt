@@ -1654,7 +1654,8 @@ class TestReplyProcessor(
                 .replace(TEST_COMMAND_SPACES, " ")
                 .trim { it in TEST_COMMAND_EDGE_TRIM }
                 .lowercase(Locale.ROOT)
-            return normalized == TEST_COMMAND
+            // O nome do app leva acento; quem digita escreve dos dois jeitos.
+            return normalized.replace("gás", "gas") == TEST_COMMAND
         }
         const val REPLY = "Gás em Dia: resposta de teste recebida. Nenhum pedido foi criado."
     }
