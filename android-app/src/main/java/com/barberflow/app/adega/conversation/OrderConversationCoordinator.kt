@@ -77,8 +77,6 @@ class OrderInboundEngine(
     override fun handlesMedia(kind: MediaKind): Boolean =
         kind != MediaKind.TEXT && kind != MediaKind.DELETED && kind != MediaKind.REACTION
 
-    override fun isEmergency(kind: MediaKind, body: String): Boolean = saysGasLeak(kind, body)
-
     /**
      * Cliente anonimizado pelo APAGAR (`eraseClient` grava `anonymizedAt`) está aposentado: o
      * processador religa o chat a um cliente provisório NOVO no início do lote seguinte.
@@ -201,8 +199,7 @@ class OrderConversationCoordinator(
 
         val stored = runner.loadSession(turn.conversationId)
 
-        // e. Estado em HANDOFF: devolve a despedida ainda PENDING para entrega; depois, silêncio. Cheiro de gás passa.
-        val leak = saysGasLeak(turn.mediaKind, turn.body)
+        // e. Estado em HANDOFF: devolve a despedida ainda PENDING para entrega; depois, silêncio.
         if (stored != null && stored.state.step == OrderStep.HANDOFF) {
             val farewellPending = stored.state.handoffOutboxId?.let { farewellId ->
                 dao.outboxMessage(farewellId)?.takeIf {
@@ -211,16 +208,12 @@ class OrderConversationCoordinator(
                         it.attempts < MAX_OUTBOX_ATTEMPTS
                 }
             }
-            // Vários avisos de cheiro de gás juntos: a orientação ainda na fila é a que sai, sem gastar o limite de respostas.
-            // A despedida comum (contador em zero) não orienta ninguém: o cheiro de gás passa por cima dela.
-            if (!leak || (farewellPending != null && stored.state.softErrorCount > 0)) {
-                return@withTransaction InboundTurnResult(
-                    duplicate = false,
-                    reply = null,
-                    outboxId = farewellPending?.id,
-                    unrecognizedInput = false,
-                )
-            }
+            return@withTransaction InboundTurnResult(
+                duplicate = false,
+                reply = null,
+                outboxId = farewellPending?.id,
+                unrecognizedInput = false,
+            )
         }
 
         val timedOut = stored != null && isOrderSessionTimedOut(stored.updatedAt, turn.now, timeoutMinutes)
@@ -320,8 +313,8 @@ class OrderConversationCoordinator(
                 val addition = stripIgnoredNameProbeCodePoints(turn.body)
                     .replace(SEARCH_WHITESPACE, " ")
                     .trimUnicodeSpaces()
-                // "Rua X, 10" e em seguida "obrigado": não faz parte do endereço.
-                if (addition.isNotEmpty() && !isSmallTalk(addition)) {
+                // "Rua X, 10" e em seguida "obrigado" ou "tá com cheiro de gás": não faz parte do endereço.
+                if (addition.isNotEmpty() && !isSmallTalk(addition) && !onlyTalksOfLeak(addition)) {
                     val mergedAddress = takeCodePointsSafe("${state.address}, $addition", OrderRules.MAX_TEXT_CHARS)
                     runner.saveSession(
                         conversationId = turn.conversationId,
@@ -539,7 +532,6 @@ class OrderConversationCoordinator(
             outboxId = outboxId,
             unrecognizedInput = reply != null && outcome.unrecognizedInput,
             humanRequested = outcome.humanRequested,
-            emergency = leak && outcome.humanRequested,
             robotGaveUp = outcome.robotGaveUp,
             orderCreatedId = outcome.createdOrderId,
             erasedExclusiveConversationIds = outcome.erasedExclusiveConversationIds,
@@ -550,11 +542,10 @@ class OrderConversationCoordinator(
 
     /**
      * O texto fura a guarda do comprovante pendente? Só `TEXT` que seja APAGAR, status ("status"/"meu pedido", ou "3" com o
-     * atalho do menu valendo) ou loja ("loja"/"atendente", ou "4" com o atalho valendo). Mídia só fura avisando de gás, nunca com legenda
+     * atalho do menu valendo) ou loja ("loja"/"atendente", ou "4" com o atalho valendo). Mídia nunca fura, nem com legenda
      * que pareça comando; "0"/"menu", "1" e "2" também não. As mesmas funções da máquina, para as duas nunca divergirem.
      */
     private suspend fun cutsThroughPixReceiptGuard(turn: InboundTurn, state: OrderConversationState): Boolean {
-        if (saysGasLeak(turn.mediaKind, turn.body)) return true
         if (turn.mediaKind != MediaKind.TEXT) return false
         val normalized = normalizeCommand(turn.body)
         if (isApagarCommand(normalized)) return true
@@ -566,7 +557,6 @@ class OrderConversationCoordinator(
 
     private fun isGlobalCommand(normalized: String, text: String): Boolean =
         isApagarCommand(normalized) ||
-            isGasLeak(text) ||
             isStatusCommand(normalized) ||
             isHumanCommand(normalized) ||
             isMenuCommand(normalized, text)

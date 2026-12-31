@@ -6,145 +6,26 @@ import com.barberflow.app.adega.domain.KITCHEN_GAS_KG
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.goodsOf
 import com.barberflow.app.adega.domain.goodsWords
-import com.barberflow.app.messaging.MediaKind
 
 /*
- * O que se pergunta a uma revenda de gás fora do pedido: cheiro de gás, "cadê meu gás?", fiado, vale do governo e prazo.
+ * O que se pergunta a uma revenda de gás fora do pedido: "cadê meu gás?", fiado, vale do governo e prazo.
  * Kotlin puro.
  */
 
-// ---------- cheiro de gás ----------
+// ---------- cheiro e vazamento ----------
 
-private val GAS_THINGS = setOf(
-    "gas", "gaz", "gass", "glp", "botijao", "botijoes", "butijao", "bujao", "botija", "registro", "mangueira", "regulador", "valvula", "fogao",
+private val LEAK_TALK = Regex(
+    "\\b(?:(?:ch|x)ei?r(?:o|inho|ando|a|ou)(?! verde)|fed(?:e|endo|or)|odor|va[sz](?:ando|ou|amento|amentos)|va[sz]a(?! barris)|" +
+        "escapando|chiando|chiado|sentindo (?:o |um )?(?:gas|gaz))\\b",
 )
-private val WATER_THINGS = setOf("agua", "galao", "galoes", "garrafao", "garrafoes", "mineral", "bebedouro", "torneira")
-private val SMELL = Regex("(?:ch|x)ei?r(?:o|inho|ando|ano|a|ou)|fed(?:e|endo|eno|or|ido|ida)|odor|catinga")
-private val LEAK = Regex("va[sz](?:a|ando|ano|ou|amento|amentos|amemto)")
-private val HISS = Regex("escapando|escapano|chiando|chiano|chiado|sibilando|assobiando|assoviando|escapulindo|escapolindo|chiadinho")
-/** "Chia" também é semente e "soltando" cabe em qualquer frase: só valem falando de gás ou numa frase curta. */
-private val WEAK_HISS = Regex("escap(?:a|e|ou)|chi(?:a|ou)|soltando|fugindo|estour(?:ou|ando)")
-private val BURST = Regex("explod.*|explosao|incendio|intoxic.*|chamas")
-private val FIRE = Regex("\\b(?:pegando|pegou|pegano|saindo|saiu) (?:muito )?fogo\\b|(?<!sem )\\bfogo n[ao] (?:cozinha|casa|botijao|mangueira|registro)\\b")
-private val FAINT = Regex("\\b(?:tont[oa]s?|tontura|zonz[oa]s?|desmai[a-z]+|sufocand?o|falta de ar|pass(?:ando|ano|ou|ei) mal)\\b")
-private const val CHEIRO = "cheiro"
-private const val SOURCE = "(?:botijao|botijoes|butijao|bujao|botija|registro|mangueira|fogao|valvula|regulador)"
-/** "Tá com cheio de gás": faltou o r. "Botijão cheio de gás" é produto. */
-private val SMELL_WITHOUT_R = Regex("(?:com|sentindo|senti|sinto) (?:um |muito |forte )*cheio (?:muito )?(?:forte )?(?:de |do )?(?:gas|gaz)")
-/** "Tô sentindo gás", "a casa tá cheia de gás", "saiu gás do botijão", "tá perdendo gás": vazamento contado sem a palavra vazamento. */
-private val GAS_IN_THE_AIR = Regex(
-    "\\b(?:sentindo|sentino|senti|sinto) (?:um |muito |o )*(?:gas|gaz)\\b|" +
-        "\\b(?:casa|cozinha|quarto|sala|banheiro|apartamento|aqui|tudo) (?:(?!bot|but|buj)[a-z]+ ){0,2}chei[ao] de (?:gas|gaz)\\b|" +
-        "\\bperdendo (?:muito |o )?(?:gas|gaz)\\b|\\b(?:sai|saiu) (?:muito |um |o )*(?:gas|gaz) (?:do|da|pelo|pela) $SOURCE\\b|" +
-        "\\b(?:gas|gaz) (?:ta |esta )?saindo pel[oa] (?!mesmo|preco|valor|pix|promo|vale|dinheiro|cartao)",
+/** Pedido ou preço na mesma frase: segue o caminho normal. */
+private val ASKS_TO_BUY = Regex(
+    "\\b(?:quero|queria|manda|mandar|mande|traz|trazer|traga|ve|vende|vendem|comprar|preciso|trocar)(?: [a-z0-9]+){0,2} " +
+        "(?:gas|gaz|botijao|botijoes|agua|aguas|galao|galoes|p\\d+|mangueira|registro)\\b|\\b(?:quanto|qnto|qto)\\b(?! tempo)|\\b(?:preco|valor|custa)\\b",
 )
-/** Peça que soltou ou furou, registro que não fecha. */
-private val BROKEN_PART = Regex(
-    "\\bmangueira (?:do gas |do botijao |do fogao )?(?:(?:ta |esta )?(?:soltou|furou|furada|rasgou|rasgada|rachou|rachada|estourou)|(?:ta |esta )(?:solta|com furo)|solta d[oa])\\b|\\b(?:registro|valvula|regulador) soltou\\b|\\bbotijao (?:ta |esta )?furado\\b|\\b(?:soltou|furou|rasgou|estourou) a mangueira\\b|" +
-        "\\bnao (?:consigo|consegui|da para|da pra|quer) fechar (?:o |a )?(?:(?:registro|valvula)\\b|gas\\b(?! (?:(?:por|a) \\d|nesse (?:preco|valor)|por esse)))|\\bregistro (?:do gas |do botijao )?nao (?:fecha|quer fechar|ta fechando)\\b",
-)
-private val COMING_OUT = Regex("saindo (?:muito |um )*(?:gas|gaz)|(?:gas|gaz) (?:ta |esta |)?saindo (?:(?:do|da|pelo|pela|no|na) $SOURCE|muito)")
-/** "O gás tá saindo sozinho": ninguém fala assim de preço nem de entrega. */
-private val COMING_OUT_ALONE = Regex("(?:gas|gaz) (?:ta |esta |)?saindo (?:sozinho|todo|tudo|direto|sem parar)|saindo (?:o )?(?:gas|gaz) (?:sozinho|todo|tudo|direto|sem parar)|saindo todo o (?:gas|gaz)")
-/** "Saindo gás do botijão": dito de onde sai, é vazamento. */
-private val COMING_OUT_OF = Regex("saindo .*\\b(?:do|da|pelo|pela|no|na) $SOURCE\\b")
-/** "Tá saindo o gás", sem perguntar nem falar de entrega ou preço. */
-private val COMING_OUT_THE_GAS = Regex("saindo o (?:gas|gaz)")
-/** Ninguém vende o gás da mangueira, nem "a mangueira tá saindo gás": aqui nem a pergunta de preço cala o aviso. */
-private val GAS_FROM_A_PART = Regex("saindo .*\\b(?:gas|gaz) (?:da|do|pela|pelo) (?:registro|mangueira|valvula|regulador)\\b|\\b(?:registro|mangueira|valvula|regulador|fogao) (?:ta |esta )?saindo (?:muito |um )*(?:gas|gaz)\\b")
-/** A pergunta do preço, e só ela: "quanto tá saindo o gás?", "saindo gás a quanto?". Sai da frase; o que sobrar ainda pode ser vazamento. */
-private val ASKS_PRICE = Regex(
-    "\\b(?:quanto|qnto|qto|qt|preco|valor) (?:e |eh |q |que )*(?:ta |esta |tao |estao |anda |vai )?saindo\\b|" +
-        "\\bsaindo (?:o |um |muito )*(?:gas|gaz)(?: de cozinha)? (?:a|por) (?:quanto|qnto|qto|que preco|qual preco)$",
-)
-/** Só numa pergunta ("tá saindo gás hoje?"). Afirmando, "fiz a troca hoje e tá saindo gás" é vazamento. */
-private val SELLING_WORDS = setOf("entrega", "entregar", "hoje", "valor", "reais")
-/** Onde ou desde quando está saindo: isso não é pergunta de venda. */
-private val HAPPENING_WORDS = setOf("aqui", "casa", "cozinha", "desde", "faco", "fazer")
-private val ON_THE_WAY_WORDS = SELLING_WORDS + setOf("ja", "meu", "quando", "agora")
-private val STRONG = setOf("forte", "estranho", "horrivel", "ruim")
-private val LONG_LEAK_WORDS = listOf("vazamento", "vazando", "cheirando")
-private val LONG_GAS_WORDS = listOf("mangueira", "registro", "regulador", "valvula", "botijao")
-/** Um pedaço da frase com a pontuação que o fecha: o "?" de um não vale para o outro. */
-private val CLAUSE = Regex("[^,.;:!?\\n]+[,.;:!?\\n]*")
 
-/** Conserta a letra trocada das palavras que decidem ("vazndo", "mangeira", "saino"). */
-private fun repaired(word: String): String = when {
-    word == "mangera" -> "mangueira"
-    word.length >= 5 && word != "caindo" && editDistance(word, "saindo", 1) <= 1 -> "saindo"
-    word.length >= 6 -> LONG_LEAK_WORDS.firstOrNull { editDistance(word, it, 1) <= 1 }
-        ?: LONG_GAS_WORDS.firstOrNull { word.length >= 7 && editDistance(word, it, 1) <= 1 } ?: word
-    else -> word
-}
-
-private const val WATER = "(?:agua|galao|galoes|garrafao|garrafoes|mineral|bebedouro|torneira)"
-private const val WATER_SIGN = "(?:va[sz](?:a|ando|ano|ou|amento|amentos)|cheiro|cheirando|fedendo|fedor|odor)"
-/** A água é a origem: "galão vazando", "vazando água", "a água tá com cheiro ruim". Água só citada junto não desfaz sinal nenhum. */
-private val WATER_IS_THE_SOURCE = Regex(
-    "\\b$WATER(?: (?!(?:e|mas|porque|pq|ai|to|tou|estou|sentindo|senti|tem um|acabou)\\b)[a-z0-9]+){0,6} $WATER_SIGN\\b|" +
-        "\\b$WATER_SIGN (?:(?:muita|um|a|o|meu|minha|de|do|da|no|na|pelo|pela|ruim|forte|estranho|horrivel) )*$WATER\\b",
-)
-/** "Me vê uma água", "quero um galão": água pedida, não a origem do cheiro nem do vazamento. */
-private val WATER_ORDERED = Regex("\\b(?:ve|quero|queria|manda|mandar|traz|trazer|preciso(?: de)?|pedi|vou querer) (?:[a-z0-9]+ )?$WATER\\b(?:(?: de)? (?:agua|mineral)\\b)?")
-/** O teste do sabão, ou água jogada no botijão: quem fala disso procura vazamento de gás. */
-private val LEAK_TEST = Regex("\\b(?:sabao|detergente|espuma|bolhas?|borbulh[a-z]+)\\b|\\b(?:passei|joguei|botei|coloquei|pus|usei|teste (?:da|de|com)) (?:a |com )?agua(?! no bebedouro)\\b")
-
-private fun onlyWater(said: String): Boolean = WATER_IS_THE_SOURCE.containsMatchIn(WATER_ORDERED.replace(said, " ")) && !LEAK_TEST.containsMatchIn(said)
-
-/** Cheiro na água é da água; na casa, sem dizer de quê, pode ser gás. */
-private fun smells(words: List<String>): Boolean {
-    val gas = words.any { it in GAS_THINGS }
-    if (!gas && onlyWater(words.joinToString(" "))) return false
-    val at = words.indexOfFirst { SMELL.matches(it) || (it != "cheio" && it.length >= 5 && editDistance(it, CHEIRO, 1) <= 1) || (gas && it == "chero") }
-    return at >= 0 && (gas || words.any { it in STRONG } || (words.getOrNull(at - 1) != "sem" && words.getOrNull(at + 1) != "verde"))
-}
-
-/**
- * O cliente fala de vazamento, cheiro ou fogo? Aqui a dúvida pesa ao contrário do resto do robô: na dúvida, avisa.
- * Um sinal basta, e nenhuma outra parte da frase (preço, pedido) desfaz. "Vazio" e "galão vazando" não são.
- */
-internal fun isGasLeak(text: String): Boolean {
-    val pieces = CLAUSE.findAll(text).map { it.value }.toList()
-    val clauses = pieces.map { goodsWords(it).map(::repaired) }
-    val words = clauses.flatten()
-    val gas = words.any { it in GAS_THINGS }
-    val said = words.joinToString(" ")
-    if (FIRE.containsMatchIn(said) || FAINT.containsMatchIn(said) || SMELL_WITHOUT_R.containsMatchIn(said)) return true
-    if (GAS_IN_THE_AIR.containsMatchIn(said) || BROKEN_PART.containsMatchIn(said) || words.any(BURST::matches)) return true
-    if (clauses.any(::smells)) return true
-    if (clauses.any { clause -> clause.any { LEAK.matches(it) || HISS.matches(it) } && (gas || !onlyWater(clause.joinToString(" "))) }) return true
-    if (!gas && words.any { it in WATER_THINGS }) return false
-    if (words.any { WEAK_HISS.matches(it) } && (gas || words.size <= 3)) return true
-    if (gas && ("barulho" in words || ("fogo" in words && words.any { it == "botijao" || it == "registro" || it == "mangueira" }))) return true
-    return comesOut(said, gas, asks = '?' in text) ||
-        clauses.indices.any { comesOut(clauses[it].joinToString(" "), gas, asks = '?' in pieces[it]) }
-}
-
-/** Legenda de foto e de vídeo também conta. Reação e mensagem apagada não: podem citar uma frase antiga. */
-internal fun saysGasLeak(kind: MediaKind, body: String): Boolean =
-    kind != MediaKind.REACTION && kind != MediaKind.DELETED && isGasLeak(body)
-
-private fun comesOut(said: String, gas: Boolean, asks: Boolean): Boolean {
-    if (GAS_FROM_A_PART.containsMatchIn(said) || COMING_OUT_ALONE.containsMatchIn(said)) return true
-    val rest = ASKS_PRICE.replace(said, " ")
-    val words = rest.split(' ')
-    return (gas && COMING_OUT_OF.containsMatchIn(rest)) ||
-        (COMING_OUT.containsMatchIn(rest) && (!asks || words.none { it in SELLING_WORDS } || words.count { it.isNotEmpty() } > 6 || words.any { it in HAPPENING_WORDS })) ||
-        (COMING_OUT_THE_GAS.containsMatchIn(rest) && !asks && words.none { it in ON_THE_WAY_WORDS })
-}
-
-/** Passos do Corpo de Bombeiros. [alerted]: o aviso no celular da loja pode mesmo aparecer; sem isso, não diz que avisou. */
-internal fun gasLeakText(storeName: String, alerted: Boolean, withEmojis: Boolean): String {
-    fun picture(emoji: String) = if (withEmojis) "$emoji " else ""
-    val store = storeName.replace("*", "")
-    val last = if (alerted) "${picture("📣")}Já avisei a *$store*." else "${picture("📞")}Depois, ligue também para a *$store*."
-    return "${picture("🚨")}*Cuidado! Faça isto agora:*\n\n" +
-        "1. Feche o registro do botijão, se der.\n" +
-        "2. Abra portas e janelas.\n" +
-        "3. Não acenda fogo nem luz, e não mexa em tomada.\n" +
-        "4. Saia de casa com todo mundo.\n" +
-        "5. De fora, ligue *193* (Bombeiros).\n\n$last"
-}
+/** "Tá com cheiro de gás aqui" cita o gás e não pede nada: o robô não atende isso, e não pode virar pedido, nome nem endereço. */
+internal fun onlyTalksOfLeak(text: String): Boolean = plain(text).let { LEAK_TALK.containsMatchIn(it) && !ASKS_TO_BUY.containsMatchIn(it) }
 
 // ---------- outras perguntas ----------
 

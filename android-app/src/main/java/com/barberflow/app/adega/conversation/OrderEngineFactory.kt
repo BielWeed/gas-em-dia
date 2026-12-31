@@ -21,20 +21,7 @@ fun roomOrderTurnRunner(
     sessions = RoomOrderSessionStore(db, newOrderKey = newOrderKey),
     storeStatus = storeStatus,
     newOrderKey = newOrderKey,
-    ownerAlertsOn = { OwnerReach.now() },
 )
-
-/** O aviso no celular da loja pode aparecer agora? Quem sabe é o app (permissão e canal do Android); sem ele, não. */
-object OwnerReach {
-    @Volatile
-    var check: () -> Boolean = { false }
-
-    fun now(): Boolean = try {
-        check()
-    } catch (_: Exception) {
-        false
-    }
-}
 
 val ProductionOrderEngine: InboundConversationEngine = OrderInboundEngine { db ->
     roomOrderTurnRunner(db)

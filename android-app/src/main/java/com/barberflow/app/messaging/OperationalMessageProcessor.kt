@@ -891,7 +891,6 @@ class OperationalMessageProcessor(
             throw StaleBatchException()
         }
         val initialBinding = resumedBinding?.let { ctx.bindings.pullBackFutureMarksIfNeeded(it, ctx.currentTime) ?: it }
-            ?.let { if (missingLinkedClient || duplicateLinkedClient) it else wakeForEmergencyInTx(ctx, it) }
         val ownAutomationSince = maxOf(
             resumedBinding?.let { effectiveOwnClockMark(it.automationSince, ctx.currentTime) } ?: 0L,
             ctx.outboxOwnCutoff,
@@ -949,20 +948,6 @@ class OperationalMessageProcessor(
             initialBinding = initialBinding,
             classified = classified,
         )
-    }
-
-    /**
-     * Conversa em pausa e o cliente avisa que tem cheiro de gás: a pausa acaba e o robô responde. A conversa fica com a loja
-     * (HANDOFF), então o robô não volta a vender por cima do atendimento.
-     */
-    private suspend fun wakeForEmergencyInTx(ctx: ContinueTxContext, binding: ConversationBinding): ConversationBinding {
-        if (!binding.paused || binding.blocked || !enabled()) return binding
-        val emergency = ctx.events.any {
-            !it.own && routable(it) && it.timestamp > binding.automationSince && it.timestamp >= binding.lastProcessedAt &&
-                conversationEngine.isEmergency(it.mediaKind, it.body) && !isEventSeen(it.eventKey)
-        }
-        if (!emergency) return binding
-        return binding.copy(paused = false, pausedAt = 0L, invalidStreak = 0).also { db.dao().saveMessagingBinding(it) }
     }
 
     private suspend fun handleBlockedBindingInTx(
@@ -1188,13 +1173,7 @@ class OperationalMessageProcessor(
             val hasClientAfterOwn = !withinPause && ctx.events.any {
                 !it.own && routable(it) && it.timestamp > initialBinding.automationSince && it.timestamp >= ownExpiry
             }
-            // A loja acabou de falar e o cliente avisa que tem cheiro de gás: o robô responde mesmo assim.
-            // O que veio entre a fala da loja e o aviso fica com a loja, como sempre.
-            val emergencyAt = ctx.events.filter {
-                !it.own && routable(it) && it.timestamp > unseenOwnAt &&
-                    conversationEngine.isEmergency(it.mediaKind, it.body) && !isEventSeen(it.eventKey)
-            }.minOfOrNull { it.timestamp }
-            if (emergencyAt == null && (withinPause || !hasClientAfterOwn)) {
+            if (withinPause || !hasClientAfterOwn) {
                 if (!snapshotCurrent()) throw StaleBatchException()
                 cancelAllPendingInTx(ctx.batch.identityHash, collectors)
                 if (stoppedNotUnderstanding(initialBinding, dao.conversation(ctx.batch.identityHash))) {
@@ -1208,7 +1187,7 @@ class OperationalMessageProcessor(
                     ),
                 )
             }
-            suppressedExpiry = maxOf(suppressedExpiry ?: Long.MIN_VALUE, emergencyAt ?: ownExpiry)
+            suppressedExpiry = maxOf(suppressedExpiry ?: Long.MIN_VALUE, ownExpiry)
         }
         val suppressedEvents = suppressedExpiry?.let { expiry ->
             ctx.events.filter { !it.own && routable(it) && it.timestamp < expiry }
@@ -1729,10 +1708,7 @@ class OperationalMessageProcessor(
             it.mediaKind == MediaKind.TEXT && HumanWaiting.isReturnCommand(it.body)
         }
         val waitingNeedsAction = waitingPlan != null &&
-            (
-                returnInBatch || waitingPlan.carry != null || waitingPlan.reminderDue ||
-                    classified.eligibleInbound.any { conversationEngine.isEmergency(it.mediaKind, it.body) }
-                )
+            (returnInBatch || waitingPlan.carry != null || waitingPlan.reminderDue)
         if ((waitingPlan != null && !waitingNeedsAction) || isLegacyHumanStep(initialSession)) {
             if (!snapshotCurrent()) throw StaleBatchException()
             cancelAllPendingInTx(ctx.batch.identityHash, collectors)
@@ -1876,7 +1852,7 @@ class OperationalMessageProcessor(
                 lastReply = null
                 leftWaiting = true
                 returnedToRobotInBatch = true
-            } else if (loopPaused || (waiting && !conversationEngine.isEmergency(event.mediaKind, event.body)) || isLegacyHumanStep(session)) {
+            } else if (loopPaused || waiting || isLegacyHumanStep(session)) {
                 dao.insertEvent(InboundEventEntity(event.eventKey, ctx.currentTime))
                 if (waiting) {
                     dao.cancelPendingOutboxExceptHumanNotices(ctx.batch.identityHash)
@@ -1937,7 +1913,7 @@ class OperationalMessageProcessor(
                 lastReply = result.outboxId
                 if (result.humanRequested) {
                     humanNoticeId = result.outboxId
-                    collectors.ownerNotices += OwnerNotice.StoreRequested(ctx.batch.identityHash, ctx.currentTime, emergency = result.emergency)
+                    collectors.ownerNotices += OwnerNotice.StoreRequested(ctx.batch.identityHash, ctx.currentTime)
                 }
                 if (result.robotGaveUp) collectors.ownerNotices += OwnerNotice.RobotGaveUp(ctx.batch.identityHash, ctx.currentTime)
                 result.orderCreatedId?.let { collectors.ownerNotices += OwnerNotice.OrderCreated(it) }

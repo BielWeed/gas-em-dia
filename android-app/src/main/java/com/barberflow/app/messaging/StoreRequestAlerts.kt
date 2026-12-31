@@ -56,7 +56,6 @@ internal class StoreRequestAlerts(
         onPosted: () -> Unit = {},
         notUnderstoodReturnsAtEpochMs: Long? = null,
         nowMs: Long = System.currentTimeMillis(),
-        emergency: Boolean = false,
     ): Boolean = try {
         if (!RobotAlerts.canPost(context)) {
             false
@@ -86,7 +85,6 @@ internal class StoreRequestAlerts(
                         onlyAlertOnce = !shouldRing,
                         notUnderstoodReturnsAtEpochMs = notUnderstoodReturnsAtEpochMs,
                         nowMs = nowMs,
-                        emergency = emergency,
                     ),
                 )
                 // Canal silenciado (IMPORTANCE_LOW/MIN), aviso silencioso ou falha ao substituir aviso ativo:
@@ -165,25 +163,19 @@ internal class StoreRequestAlerts(
         onlyAlertOnce: Boolean,
         notUnderstoodReturnsAtEpochMs: Long? = null,
         nowMs: Long = System.currentTimeMillis(),
-        emergency: Boolean = false,
     ): Notification {
         // Sem nome de verdade (rótulo que o próprio app inventa, ou vazio): título genérico e "essa pessoa" no corpo.
         val named = !isPlaceholderName(displayName)
-        val publicTitle = when {
-            emergency -> PUBLIC_EMERGENCY_TITLE
-            notUnderstoodReturnsAt != null -> ClientesTextos.ROBO_NAO_ENTENDEU
-            else -> PUBLIC_TITLE
-        }
+        val publicTitle = if (notUnderstoodReturnsAt != null) ClientesTextos.ROBO_NAO_ENTENDEU else PUBLIC_TITLE
         val title = when {
-            emergency -> if (named) "🚨 $displayName: cheiro de gás" else publicTitle
             !named -> publicTitle
             notUnderstoodReturnsAt != null -> displayName
             else -> title(displayName)
         }
-        val text = when {
-            emergency -> EMERGENCY_TEXT
-            notUnderstoodReturnsAt != null -> ClientesTextos.statusNaoEntendeuTexto(notUnderstoodReturnsAt)
-            else -> text(if (named) firstNameOf(displayName) else null)
+        val text = if (notUnderstoodReturnsAt != null) {
+            ClientesTextos.statusNaoEntendeuTexto(notUnderstoodReturnsAt)
+        } else {
+            text(if (named) firstNameOf(displayName) else null)
         }
         val data = dataFor(conversationId)
         val open = PendingIntent.getActivity(
@@ -245,12 +237,6 @@ internal class StoreRequestAlerts(
         const val CHANNEL_NAME = "Cliente pediu a loja"
         const val NOTIFICATION_ID = 7105
         const val PUBLIC_TITLE = "Um cliente quer falar com a loja"
-        const val PUBLIC_EMERGENCY_TITLE = "🚨 Um cliente falou em cheiro de gás"
-        const val EMERGENCY_TEXT = "O cliente falou em cheiro ou vazamento de gás. Fale com ele agora."
-
-        /** Um aviso posto agora apareceria no celular? Na dúvida, não: é o que decide se o robô pode dizer que avisou a loja. */
-        fun canReachOwner(context: Context): Boolean =
-            RobotAlerts.canPost(context) && !RobotAlerts.isChannelBlocked(context, CHANNEL_ID)
         const val ACTION_VIEW = "Ver conversa"
         const val ACTION_GIVE_BACK = "Já atendi, devolver ao robô"
 

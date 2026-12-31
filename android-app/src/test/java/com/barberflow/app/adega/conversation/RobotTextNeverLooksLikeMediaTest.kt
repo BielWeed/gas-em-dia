@@ -168,8 +168,6 @@ class RobotTextNeverLooksLikeMediaTest {
         add(OrderReply.WithSideNote(SideNote.Voucher(accepted = false), OrderReply.MainMenu("Lucas")))
         add(OrderReply.WithSideNote(SideNote.DeliveryTime("30 a 45 min"), OrderReply.MainMenu("Lucas")))
         add(OrderReply.WithSideNote(SideNote.DeliveryTime(""), OrderReply.MainMenu("Lucas")))
-        add(OrderReply.GasLeak("Revenda Teste", alerted = true))
-        add(OrderReply.GasLeak("Revenda Teste", alerted = false))
         add(OrderReply.CreditHandoff("Revenda Teste", unplacedOrder = true))
         add(OrderReply.CreditHandoff("Revenda Teste", unplacedOrder = false))
         add(OrderReply.AddressChoice("Rua das Flores, 120", "Centro", 500L))

@@ -250,8 +250,6 @@ sealed interface OrderReply {
     /** Responde uma pergunta de lado (preço, vale, prazo) e repete a tela do passo. */
     data class WithSideNote(val note: SideNote, val inner: OrderReply) : OrderReply
 
-    /** Cheiro de gás ou vazamento. [alerted] = o aviso no celular da loja pode mesmo aparecer. */
-    data class GasLeak(val storeName: String, val alerted: Boolean) : OrderReply
 
     /** Pediu fiado: quem combina é a loja. [unplacedOrder] = havia um pedido em montagem, que não foi anotado. */
     data class CreditHandoff(val storeName: String, val unplacedOrder: Boolean) : OrderReply

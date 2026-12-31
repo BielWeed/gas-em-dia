@@ -65,8 +65,6 @@ data class OrderTurnContext(
      */
     val privacyNoticeUndelivered: Boolean = false,
     val withEmojis: Boolean = true,
-    /** O aviso no celular da loja pode mesmo aparecer agora. Na dúvida, `false`: o robô não diz que avisou. */
-    val ownerAlertsOn: Boolean = false,
 ) {
     /** Sem bebida alcoólica à venda, a idade do cliente não é da conta da loja. */
     val sellsAlcohol: Boolean get() = catalog.products.any { it.active && it.isAlcoholic }

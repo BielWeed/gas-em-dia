@@ -62,27 +62,6 @@ class GasConversationTest {
     }
 
     @Test
-    fun `cheiro de gas passa na frente de tudo`() {
-        val script = listOf("me vê um gás", "tenho", "2", "Rua A, 10", "pix")
-        for (stopAt in 0..script.size) {
-            val p = GasPhone().known()
-            script.take(stopAt).forEach { p.say(it) }
-            check(p.say("moço tá vazando gás aqui"), "193", "registro", "Já avisei")
-            assertEquals(OrderStep.HANDOFF, p.step)
-            assertTrue(p.last.humanRequested)
-            assertTrue(p.say("ok").isEmpty())
-            check(p.say("cheiro de gás forte"), "193")
-        }
-    }
-
-    @Test
-    fun `sem aviso no celular o robo nao diz que avisou`() {
-        val reply = GasPhone(alerts = false).say("botijão chiando")
-        check(reply, "193", "ligue também")
-        assertFalse("avisei" in reply)
-    }
-
-    @Test
     fun `sem prazo configurado o robo nao promete hora`() {
         val sample = com.barberflow.app.adega.conversation.sample.SampleRevenda.gasDoBairro()
         val p = GasPhone(sample.copy(settings = sample.settings.copy(deliveryTimeConfigured = false))).known()
@@ -213,7 +192,7 @@ class GasConversationTest {
             listOf("tem carvão?", "Lia", "2", "e o p45?", "1", "tenho", "1", "Rua D, 8", "2", "voltar", "3", "100", "não"),
             listOf("p45", "Rui", "1", "não tenho", "quero falar com atendente"),
             listOf("tem cerveja?", "Bia", "tem cerveja?", "me ve 100 gas", "gas p20", "quero 2 gás e 1 cerveja"),
-            listOf("cheiro de gás", "ok", "tá vazando"),
+            listOf("tá com cheiro de gás aqui", "Eva", "tá com cheiro de gás aqui", "me vê um gás", "tá com cheiro de gás aqui"),
             listOf("oi", "Téo", "gas p20", "tem p13?", "1", "sim", "Rua D, 8, casa 2", "boa vista", "vale", "1", "ja saiu?"),
             listOf("Manda 1 gás na troca", "Nina", "vou buscar", "Av. Brasil, 100 - Centro", "dinheiro", "200", "2", "duas águas", "não tenho", "só isso", "1", "1"),
             listOf("oi", "João", "1", "1", "1", "1", "Rua A, 1", "fiado", "oi"),

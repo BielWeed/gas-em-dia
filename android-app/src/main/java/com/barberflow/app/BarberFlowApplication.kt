@@ -2,8 +2,6 @@ package com.barberflow.app
 
 import android.app.Application
 import android.content.Context
-import com.barberflow.app.adega.conversation.OwnerReach
-import com.barberflow.app.messaging.StoreRequestAlerts
 import com.barberflow.app.contatos.AndroidContatosFonte
 import com.barberflow.app.contatos.FonteDeContatos
 import com.barberflow.app.data.AppDatabase
@@ -27,8 +25,6 @@ class BarberFlowApplication : Application() {
         }
         // De onde o reconhecimento na primeira mensagem lê a agenda do celular (só leitura; sem a permissão nada é lido).
         FonteDeContatos.atual = AndroidContatosFonte(contentResolver)
-        // O robô só diz "já avisei a loja" se o aviso puder aparecer neste celular.
-        OwnerReach.check = { StoreRequestAlerts.canReachOwner(this) }
     }
 }
 

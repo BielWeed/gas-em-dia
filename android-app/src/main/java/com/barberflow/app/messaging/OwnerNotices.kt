@@ -27,15 +27,8 @@ import kotlinx.coroutines.CancellationException
  * depois que ela gravou ([OperationalMessageProcessor]): lote desfeito não avisa, evento repetido não avisa.
  */
 sealed interface OwnerNotice {
-    /**
-     * O cliente desta conversa pediu uma pessoa (a conversa foi para o atendimento da loja). [emergency]: ele falou em cheiro
-     * ou vazamento de gás; esse aviso toca sempre, mesmo dentro da janela de 30 min.
-     */
-    data class StoreRequested(
-        val conversationId: String,
-        val at: Long = System.currentTimeMillis(),
-        val emergency: Boolean = false,
-    ) : OwnerNotice
+    /** O cliente desta conversa pediu uma pessoa (a conversa foi para o atendimento da loja). */
+    data class StoreRequested(val conversationId: String, val at: Long = System.currentTimeMillis()) : OwnerNotice
 
     /** O robô parou nesta conversa por não entender o cliente (ninguém pediu a loja). [at] é a hora do lote. */
     data class RobotGaveUp(val conversationId: String, val at: Long = System.currentTimeMillis()) : OwnerNotice
@@ -75,7 +68,7 @@ internal object OwnerNoticeDelivery {
     suspend fun deliver(context: Context, db: AppDatabase, notice: OwnerNotice) {
         try {
             when (notice) {
-                is OwnerNotice.StoreRequested -> deliverStoreRequest(context, db, notice)
+                is OwnerNotice.StoreRequested -> deliverStoreRequest(context, db, notice.conversationId, notice.at)
                 is OwnerNotice.RobotGaveUp -> deliverRobotGaveUp(context, db, notice.conversationId, notice.at)
                 is OwnerNotice.LeftWaiting -> if (notice.resetThrottle) {
                     StoreRequestAlerts(context).ownerReturned(notice.conversationId)
@@ -92,20 +85,12 @@ internal object OwnerNoticeDelivery {
         }
     }
 
-    private suspend fun deliverStoreRequest(context: Context, db: AppDatabase, notice: OwnerNotice.StoreRequested) {
+    private suspend fun deliverStoreRequest(context: Context, db: AppDatabase, conversationId: String, at: Long) {
         val dao = db.dao()
-        val binding = dao.messagingBinding(notice.conversationId) ?: return
+        val binding = dao.messagingBinding(conversationId) ?: return
         // Devolvida ou bloqueada entre a gravação e agora: o aviso nasceria velho.
-        if (!isWaitingForStore(binding, dao.conversation(notice.conversationId))) return
-        post(
-            context,
-            db,
-            binding,
-            notice.at,
-            notUnderstoodReturnsAt = null,
-            notUnderstoodReturnsAtEpochMs = null,
-            emergency = notice.emergency,
-        )
+        if (!isWaitingForStore(binding, dao.conversation(conversationId))) return
+        post(context, db, binding, at, notUnderstoodReturnsAt = null, notUnderstoodReturnsAtEpochMs = null)
     }
 
     private suspend fun deliverRobotGaveUp(context: Context, db: AppDatabase, conversationId: String, at: Long) {
@@ -131,7 +116,6 @@ internal object OwnerNoticeDelivery {
         at: Long,
         notUnderstoodReturnsAt: String?,
         notUnderstoodReturnsAtEpochMs: Long?,
-        emergency: Boolean = false,
     ) {
         val conversationId = binding.conversationId
         val client = binding.clientId?.let { db.dao().client(it) }
@@ -139,7 +123,7 @@ internal object OwnerNoticeDelivery {
         // Cliente que alterna "atendente" e "0" não faz o celular do dono tocar sem parar: o aviso TOCA no máximo 1 vez por
         // conversa a cada 30 min. Dentro da janela ele continua aparecendo na bandeja, só que sem som nem vibração.
         val throttle = StoreRequestThrottle(context)
-        val rings = emergency || throttle.allows(conversationId, at)
+        val rings = throttle.allows(conversationId, at)
         StoreRequestAlerts(context).raise(
             conversationId,
             safeConversationName(binding, client),
@@ -150,7 +134,6 @@ internal object OwnerNoticeDelivery {
             },
             notUnderstoodReturnsAtEpochMs = notUnderstoodReturnsAtEpochMs,
             nowMs = at,
-            emergency = emergency,
         )
     }
 

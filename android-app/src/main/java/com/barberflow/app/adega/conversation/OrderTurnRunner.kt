@@ -111,8 +111,6 @@ class OrderTurnRunner(
     private val sessions: OrderSessionStore,
     private val storeStatus: StoreStatusProvider = DefaultStoreStatusProvider,
     private val newOrderKey: () -> String = { UUID.randomUUID().toString() },
-    /** O aviso no celular da loja pode aparecer agora? */
-    private val ownerAlertsOn: () -> Boolean = { false },
 ) {
     private val machine = OrderStateMachine(newOrderKey)
 
@@ -364,7 +362,6 @@ class OrderTurnRunner(
             privacyNoticeUndelivered = privacyNoticeUndelivered,
             answersReview = answersReview,
             withEmojis = withEmojis,
-            ownerAlertsOn = ownerAlertsOn(),
         )
     }
 

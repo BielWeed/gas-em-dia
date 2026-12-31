@@ -171,11 +171,6 @@ class OrderStateMachine(
         input: OrderInput,
         ctx: OrderTurnContext,
     ): OrderDecision {
-        // 0. Cheiro de gás passa na frente de tudo: pedido pela metade, loja fechada, conversa parada com a loja.
-        if (saysGasLeak(input.mediaKind, input.text)) {
-            return gasLeak(state, ctx)
-        }
-
         // 1. HANDOFF: silêncio absoluto até o dono devolver via resumed().
         if (state.step == OrderStep.HANDOFF) {
             return OrderDecision.Reply(next = state, reply = null)
@@ -255,13 +250,16 @@ class OrderStateMachine(
             return handleMenuReset(live, ctx)
         }
 
+        // "Tá com cheiro de gás" cita o gás e não pede nada: é conversa que o robô não entende.
+        val leakOnly = onlyTalksOfLeak(input.text)
+
         // 7. Tempo esgotado (limpa rascunho e zera minorThisSession).
         if (ctx.timedOut) {
             val menu = handleTimeout(state, ctx).rememberingRequest(input.text, ctx)
             // Pedido abandonado: o aviso de que ele recomeçou do zero vem antes de qualquer produto.
             if (state.cart.isNotEmpty()) return menu
             val greeting = splitSmallTalk(input.text, registeredNames(ctx))
-            if (greeting.isAll()) return menu
+            if (greeting.isAll() || leakOnly) return menu
             return searchFromFirstMessage(menu.next, withoutGreeting(input, greeting), ctx, adding(ctx)) ?: menu
         }
 
@@ -269,6 +267,10 @@ class OrderStateMachine(
         // esgotado já passaram acima; com a loja fechada só os passos que rodam mesmo fechada são reapresentados.
         if (screenLost && (ctx.storeStatus.open || state.step.runsWithStoreClosed())) {
             return representScreen(state, ctx)
+        }
+
+        if (leakOnly && state.step.answersAScreen() && (ctx.storeStatus.open || state.step.runsWithStoreClosed())) {
+            return if (state.step == OrderStep.ASK_NAME) handleAskName(state, input, ctx) else invalidForCurrentStep(state, ctx)
         }
 
         // Só cumprimento, "obrigado" ou "tchau": nunca é produto, nome, endereço nem confirmação. Responde curto e mostra a tela.
@@ -309,7 +311,7 @@ class OrderStateMachine(
 
         // 9. Passo atual.
         return when (state.step) {
-            OrderStep.START -> handleStart(state, ctx).let { if (talk.isAll()) it else searchFromFirstMessage(it.next, named, ctx, adding(ctx)) ?: it }
+            OrderStep.START -> handleStart(state, ctx).let { if (talk.isAll() || leakOnly) it else searchFromFirstMessage(it.next, named, ctx, adding(ctx)) ?: it }
             OrderStep.ASK_NAME -> handleAskName(state, input, ctx)
             OrderStep.ASK_AGE_18 -> handleAskAge18(state, input, ctx)
             OrderStep.MAIN_MENU -> handleMainMenu(state, named, ctx)
@@ -331,6 +333,7 @@ class OrderStateMachine(
             OrderStep.REVIEW -> OrderCheckout.handleReview(state, input, ctx, newOrderKey)
             OrderStep.COMPLETE -> handleComplete(state, ctx).rememberingRequest(input.text, ctx).let { menu ->
                 when {
+                    leakOnly -> menu
                     talk.kind == null || talk.rest.isNotEmpty() -> searchFromFirstMessage(menu.next, named, ctx, adding(ctx)) ?: menu
                     talk.kind != SmallTalkKind.GREETING && menu.reply is OrderReply.MainMenu ->
                         menu.copy(reply = OrderReply.WithSmallTalk(talk.kind, menu.reply))
@@ -360,7 +363,7 @@ class OrderStateMachine(
     /** Tirado o cumprimento, a mensagem pede um produto do cardápio? */
     internal fun requestsAProduct(text: String, ctx: OrderTurnContext): Boolean {
         val talk = splitSmallTalk(text, registeredNames(ctx))
-        return !talk.isAll() && asksForAProduct(withoutGreeting(OrderInput(text), talk).text, ctx)
+        return !talk.isAll() && !onlyTalksOfLeak(text) && asksForAProduct(withoutGreeting(OrderInput(text), talk).text, ctx)
     }
 
     /** Quantidade escrita junto do pedido, tratada como se o cliente a tivesse mandado em seguida. */
@@ -380,22 +383,9 @@ class OrderStateMachine(
         parseQuickOrder(text, ctx) != null || goodsWords(text).any { it in ORDER_WORDS }
 
     private fun isRequest(text: String, ctx: OrderTurnContext): Boolean {
-        if (ctx.sellsAlcohol || text.length > MAX_REQUEST_LENGTH) return false
+        if (ctx.sellsAlcohol || text.length > MAX_REQUEST_LENGTH || onlyTalksOfLeak(text)) return false
         val talk = splitSmallTalk(text, registeredNames(ctx))
         return !talk.isAll() && (parseQuickOrder(text, ctx) != null || namesAProduct(withoutGreeting(OrderInput(text), talk).text, ctx))
-    }
-
-    /** A conversa vai para a loja, e quem está em perigo recebe o que fazer. Outro robô repetindo não fica nisso para sempre. */
-    private fun gasLeak(state: OrderConversationState, ctx: OrderTurnContext): OrderDecision.Reply {
-        val waiting = state.step == OrderStep.HANDOFF
-        val again = waiting && !ctx.timedOut
-        val handoff = handoffHuman(state, ctx)
-        // No limite cala só a resposta ao cliente: a loja continua sendo avisada.
-        if (again && state.softErrorCount >= MAX_LEAK_ANSWERS) return handoff.copy(next = state, reply = null)
-        return handoff.copy(
-            next = handoff.next.copy(softErrorCount = if (again) state.softErrorCount + 1 else 1),
-            reply = OrderReply.GasLeak(storeDisplayName(ctx.settings), alerted = ctx.ownerAlertsOn),
-        )
     }
 
     /** Pergunta de lado: a resposta sai junto da tela em que a conversa está, e nada do pedido muda. */
@@ -988,7 +978,7 @@ class OrderStateMachine(
         if (ctx.customer.nameConfirmed) {
             return handleStart(state, ctx)
         }
-        val parsed = parseOrderClientName(input.text).takeUnless { !ctx.sellsAlcohol && soundsLikeOrder(input.text, ctx) }
+        val parsed = parseOrderClientName(input.text).takeUnless { onlyTalksOfLeak(input.text) || (!ctx.sellsAlcohol && soundsLikeOrder(input.text, ctx)) }
         if (parsed == null) {
             val nextInvalid = state.invalidCount + 1
             if (nextInvalid >= 3) {
@@ -3090,7 +3080,7 @@ internal fun OrderReply.showsWhatToAnswer(step: OrderStep): Boolean = when (this
     is OrderReply.OrderStatusReply, is OrderReply.MediaPixReceipt -> false
     // O resto é a própria tela, a pergunta feita de novo ou um aviso. Sem `else`: resposta nova tem de ser classificada aqui.
     is OrderReply.WithSideNote -> inner.showsWhatToAnswer(step)
-    is OrderReply.WithGreeting, is OrderReply.WithPrivacyNotice, is OrderReply.NameBeforeRequest, is OrderReply.GasLeak,
+    is OrderReply.WithGreeting, is OrderReply.WithPrivacyNotice, is OrderReply.NameBeforeRequest,
     is OrderReply.CreditHandoff,
     is OrderReply.AskName, is OrderReply.NameInvalid, is OrderReply.AskAge18, is OrderReply.MinorRestricted,
     is OrderReply.MinorNoItems, is OrderReply.NoItemsAvailable, is OrderReply.MainMenu, is OrderReply.ChooseCategory,
@@ -3114,9 +3104,6 @@ private val ORDER_WORDS = setOf(
     "gas", "gaz", "glp", "agua", "aguas", "botijao", "botijoes", "butijao", "butijoes", "bujao", "bujoes", "galao", "galoes", "garrafao", "garrafoes",
     "vasilhame", "acabou", "faltou", "urgente",
 )
-
-/** Quantas vezes a mesma conversa parada ainda recebe o aviso do cheiro de gás. */
-private const val MAX_LEAK_ANSWERS = 3
 
 /** Depois do carrinho, perguntar um preço não troca o pedido: a resposta sai ao lado da pergunta do passo. */
 private val CHECKOUT_STEPS = setOf(

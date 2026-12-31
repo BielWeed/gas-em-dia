@@ -12,9 +12,8 @@ Você precisa do celular da loja (Android) com o **WhatsApp Business** instalado
 
 ## No dia a dia
 
-- Pedido novo aparece em **Pedidos** e o celular avisa. Aceite, e toque em "Saiu" quando o entregador sair.
+- Pedido novo aparece em **Pedidos** e o celular avisa. Toque em **Aceitar**. Quando o entregador sair, toque no pedido e em **Saiu para entrega**.
 - Quer responder você mesmo? É só escrever no WhatsApp. O robô se cala naquela conversa e volta uma hora depois.
-- Se um cliente falar em **cheiro de gás**, o robô manda na hora o que fazer e ligar 193, e o seu celular toca. Ligue para o cliente.
 
 ## O que você precisa saber antes
 

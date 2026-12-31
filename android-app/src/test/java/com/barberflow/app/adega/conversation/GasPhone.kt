@@ -9,7 +9,6 @@ import kotlinx.coroutines.runBlocking
 /** Um cliente conversando com o robô da revenda de exemplo, em memória. */
 internal class GasPhone(
     sample: SampleStore = SampleRevenda.gasDoBairro(),
-    alerts: Boolean = true,
     private val withEmojis: Boolean = true,
 ) {
     val store: InMemoryAdega = sample.toInMemory(nextOrderNumber = 41)
@@ -21,7 +20,6 @@ internal class GasPhone(
         writes = store,
         sessions = store,
         storeStatus = DefaultStoreStatusProvider,
-        ownerAlertsOn = { alerts },
     )
     var now: Long = 1_767_104_400_000L
     val transcript = StringBuilder()

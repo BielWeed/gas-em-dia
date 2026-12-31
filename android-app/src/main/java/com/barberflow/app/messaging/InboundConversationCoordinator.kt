@@ -29,8 +29,6 @@ data class InboundTurnResult(
     val humanRequested: Boolean = false,
     /** O robô desistiu nesta rodada por não entender (anti-laço). Só o robô de verdade avisa o dono. */
     val robotGaveUp: Boolean = false,
-    /** O cliente falou em cheiro ou vazamento de gás nesta rodada: o aviso à loja sempre toca. */
-    val emergency: Boolean = false,
     /** Id do pedido que ESTA rodada acabou de gravar (nunca de um pedido já existente). */
     val orderCreatedId: String? = null,
     /** Conversas exclusivas do cliente apagado nesta rodada (`APAGAR`) para limpeza pós-commit de avisos (LGPD). */
@@ -63,11 +61,6 @@ interface InboundConversationEngine {
      * não tem cliente. Nunca troca o cliente no meio do lote (isso viraria StaleBatchException e desfaria o APAGAR).
      */
     suspend fun clientRetired(db: AppDatabase, clientId: String): Boolean = false
-    /**
-     * true = a mensagem é uma emergência (cheiro de gás): é respondida mesmo com a conversa parada com a loja. O bloqueio que
-     * a loja pôs no contato e o robô desligado continuam valendo. Só leitura.
-     */
-    fun isEmergency(kind: MediaKind, body: String): Boolean = false
     /**
      * false = o robô não atende NENHUMA conversa agora (ex.: loja da revenda sem cadastro). O processador
      * reivindica os eventos e fica calado ANTES de criar cliente provisório, mexer na cota ou responder.
