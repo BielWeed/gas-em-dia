@@ -1,0 +1,228 @@
+package com.barberflow.app.adega.conversation
+
+import com.barberflow.app.conversation.HumanWaiting
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OrderInputParsingTest {
+
+    @Test
+    fun `quantity accepts plain positive digits and rejects non-digits or non-positive`() {
+        assertEquals(3, parseQuantity("3"))
+        assertEquals(12, parseQuantity(" 12 "))
+        assertEquals(1, parseQuantity("1"))
+        assertEquals(50, parseQuantity("50"))
+
+        assertNull(parseQuantity("3 unidades"))
+        assertNull(parseQuantity("tres"))
+        assertNull(parseQuantity("-1"))
+        assertNull(parseQuantity("0"))
+        assertNull(parseQuantity(""))
+        assertNull(parseQuantity("   "))
+        assertNull(parseQuantity("1,5"))
+        assertNull(parseQuantity("999999999999"))
+    }
+
+    @Test
+    fun `cash change parses amounts, no change answers and invalid text`() {
+        assertEquals(CashAnswer.Amount(10_000L), parseCashChange("100"))
+        assertEquals(CashAnswer.Amount(10_000L), parseCashChange("100,00"))
+        assertEquals(CashAnswer.Amount(10_000L), parseCashChange("R$ 100"))
+        assertEquals(CashAnswer.Amount(10_050L), parseCashChange("R$ 100,50"))
+        assertEquals(CashAnswer.Amount(5_000L), parseCashChange("nota de 50"))
+        assertEquals(CashAnswer.Amount(10_000L), parseCashChange("troco pra 100"))
+        assertEquals(CashAnswer.Amount(20_000L), parseCashChange("troco para R$ 200,00"))
+        assertEquals(CashAnswer.Amount(100_000L), parseCashChange("1.000,00"))
+        assertEquals(CashAnswer.Amount(5_000L), parseCashChange("50 reais"))
+
+        assertEquals(CashAnswer.NoChange, parseCashChange("1"))
+        assertEquals(CashAnswer.NoChange, parseCashChange("nao"))
+        assertEquals(CashAnswer.NoChange, parseCashChange("Não"))
+        assertEquals(CashAnswer.NoChange, parseCashChange("sem troco"))
+        assertEquals(CashAnswer.NoChange, parseCashChange("exato"))
+
+        assertEquals(CashAnswer.Invalid, parseCashChange("cem"))
+        assertEquals(CashAnswer.Invalid, parseCashChange("-50"))
+        assertEquals(CashAnswer.Invalid, parseCashChange("0"))
+        assertEquals(CashAnswer.Invalid, parseCashChange("0,00"))
+        assertEquals(CashAnswer.Invalid, parseCashChange("duas notas de 50"))
+        assertEquals(CashAnswer.Invalid, parseCashChange("9999999999"))
+    }
+
+    @Test
+    fun `order client name accepts valid names and rejects order phrases`() {
+        assertEquals("Lucas", parseOrderClientName("Lucas"))
+        assertEquals("Mariana Silva", parseOrderClientName("Mariana Silva"))
+        assertEquals("Rafael", parseOrderClientName("me chamo Rafael"))
+        // A pergunta "como posso te chamar?" puxa estas respostas: só o nome fica.
+        for (answer in listOf("Me chama de Bia", "pode me chamar de Bia", "Pode chamar de Bia", "me chame de Bia")) {
+            assertEquals(answer, "Bia", parseOrderClientName(answer))
+        }
+        for (answer in listOf("pode chamar o atendente", "pode chamar o dono", "pode me chamar no zap", "pode me chamar depois")) {
+            assertNull(answer, parseOrderClientName(answer))
+        }
+        assertEquals("Pedro", parseOrderClientName("Pedro"))
+
+        assertNull(parseOrderClientName("quero uma cerveja"))
+        assertNull(parseOrderClientName("pix"))
+        assertNull(parseOrderClientName("loja"))
+        assertNull(parseOrderClientName("pedido"))
+        assertNull(parseOrderClientName("pedir"))
+        assertNull(parseOrderClientName("cardápio"))
+        assertNull(parseOrderClientName("cerveja gelada"))
+        assertNull(parseOrderClientName("bebida"))
+        assertNull(parseOrderClientName("status"))
+        assertNull(parseOrderClientName("apagar"))
+        assertNull(parseOrderClientName("entrega"))
+        assertNull(parseOrderClientName("sou o pix"))
+    }
+
+    @Test
+    fun `normalizeCommand strips accents, case and extra spaces`() {
+        assertEquals("cade meu pedido", normalizeCommand("  Cadê   MEU  Pedido "))
+        assertEquals("apagar dados", normalizeCommand("APAGAR Dados"))
+        assertEquals("falar com a loja", normalizeCommand("Falar  com  a  LOJA"))
+    }
+
+    @Test
+    fun `parseMenuNumber accepts decorated options and keycap emojis`() {
+        for (one in listOf("1", " 1 ", "1.", "1)", "1-", "*1*", "*1.*", "*1)*", "*1-*", "opção 1", "opcao 1", "Opção 1", "*opção 1*", "opção *1*", "1️⃣", "1\u20E3", "*1️⃣*")) {
+            assertEquals("'$one'", 1, parseMenuNumber(one))
+        }
+        for (zero in listOf("0", "0.", "0)", "0-", "*0*", "*0.*", "opção 0", "opcao 0", "*opção 0*", "0️⃣", "0\u20E3")) {
+            assertEquals("'$zero'", 0, parseMenuNumber(zero))
+        }
+        assertEquals(10, parseMenuNumber("10"))
+        assertEquals(10, parseMenuNumber("🔟"))
+        assertEquals(10, parseMenuNumber("*🔟*"))
+        assertEquals(10, parseMenuNumber("opção 🔟"))
+        assertEquals(10, parseMenuNumber("1️⃣0️⃣"))
+        assertEquals(10, parseMenuNumber("1\u20E30\u20E3"))
+        assertEquals(11, parseMenuNumber("*11.*"))
+        assertEquals(12, parseMenuNumber("1️⃣2️⃣"))
+        assertEquals("zero na frente já valia e continua valendo", 1, parseMenuNumber("01"))
+        assertEquals(2, parseMenuNumber("02."))
+        assertNull(parseMenuNumber("00"))
+        assertNull(parseMenuNumber("0️⃣0️⃣"))
+    }
+
+    @Test
+    fun `parseMenuNumber rejects decimals, ranges, phrases and broken decorations`() {
+        for (invalid in listOf(
+            "1.5", "50.00", "1,5", "1-2", "-1", "12) ap 3", "quero 1", "*1", "1*", "1..",
+            "1))", "1--", "*1..*", "**1**", "bloco 0", "0 12", "1\uFE0F", "1️⃣2", "opção", "", "   ",
+        )) {
+            assertNull("'$invalid' não pode ser número de menu", parseMenuNumber(invalid))
+        }
+    }
+
+    @Test
+    fun `parseQuantity accepts bold and keycap emojis`() {
+        assertEquals(3, parseQuantity("*3*"))
+        assertEquals(12, parseQuantity("*12*"))
+        assertEquals(1, parseQuantity("1️⃣"))
+        assertEquals(3, parseQuantity("3\u20E3"))
+        assertEquals(12, parseQuantity("1️⃣2️⃣"))
+        assertEquals(10, parseQuantity("🔟"))
+        assertEquals(10, parseQuantity("*🔟*"))
+        assertEquals(3, parseQuantity("*3️⃣*"))
+    }
+
+    @Test
+    fun `parseQuantity rejects punctuation, decimals and opcao`() {
+        for (invalid in listOf("1.", "1)", "1-", "1.5", "1,5", "opção 1", "opcao 1", "*1.*", "*3", "3*", "0️⃣", "*0*")) {
+            assertNull("'$invalid' não pode ser quantidade", parseQuantity(invalid))
+        }
+    }
+
+    @Test
+    fun `parseCashChange accepts decorated one as no change and keeps decimals as amounts`() {
+        for (noChange in listOf("1.", "1)", "1-", "*1*", "*1.*", "opção 1", "opcao 1", "*opção 1*", "1️⃣", "1\u20E3")) {
+            assertEquals("'$noChange'", CashAnswer.NoChange, parseCashChange(noChange))
+        }
+        assertEquals(CashAnswer.Amount(5_000L), parseCashChange("50.00"))
+        assertEquals(CashAnswer.Amount(150L), parseCashChange("1.50"))
+    }
+
+    @Test
+    fun `zero with any closing punctuation still opens the menu`() {
+        for (zero in listOf("0", "0.", "0!", "0?", "0,", "0..", "0)", "*0*")) {
+            assertTrue("'$zero'", isMenuCommand(normalizeCommand(zero), zero))
+        }
+        for (other in listOf("00", "bloco 0", "0 12", "10")) {
+            assertFalse("'$other'", isMenuCommand(normalizeCommand(other), other))
+        }
+    }
+
+    @Test
+    fun `human waiting return command accepts decorated zero and rejects phrases or double zero`() {
+        for (zero in listOf("0", " 0 ", "0.", "0)", "0-", "*0*", "*0.*", "opção 0", "opcao 0", "0️⃣", "0\u20E3")) {
+            assertTrue("'$zero' deve devolver ao robô", HumanWaiting.isReturnCommand(zero))
+        }
+        for (notZero in listOf("00", "0️⃣0️⃣", "bloco 0", "0 12", "0 por favor", "0..", "*0", "0\uFE0F")) {
+            assertFalse("'$notZero' não pode devolver ao robô", HumanWaiting.isReturnCommand(notZero))
+        }
+    }
+
+    @Test
+    fun `commands accept bold asterisks and emojis around words`() {
+        for (cmd in listOf("*APAGAR*", "apagar 🙏", "¡APAGAR!", "*apagar meus dados*")) {
+            assertTrue("'$cmd'", isApagarCommand(normalizeCommand(cmd)))
+        }
+        for (cmd in listOf("*STATUS*", "status? 📦", "*meu pedido*", "¡status!")) {
+            assertTrue("'$cmd'", isStatusCommand(normalizeCommand(cmd)))
+        }
+        for (cmd in listOf("*voltar*", "voltar 👈", "¡voltar!")) {
+            assertTrue("'$cmd'", isBackCommand(normalizeCommand(cmd)))
+        }
+        for (cmd in listOf("*menu*", "menu 🏠", "¡menu!", "*reiniciar*")) {
+            assertTrue("'$cmd'", isMenuCommand(normalizeCommand(cmd), cmd))
+        }
+        assertFalse(isMenuCommand(normalizeCommand("*00*"), "*00*"))
+        assertFalse(isBackCommand(normalizeCommand("voltar 2")))
+    }
+
+    @Test
+    fun `invisible edge marks are stripped in command and number parsers`() {
+        assertEquals("apagar", normalizeCommand("\u200EApagar\u200F"))
+        assertEquals("status", normalizeCommand("\uFEFFstatus\u200E"))
+        assertTrue(isApagarCommand(normalizeCommand("\u200E*APAGAR*\uFEFF")))
+        assertEquals(1, parseMenuNumber("\u200E1\u200F"))
+        assertEquals(1, parseMenuNumber("\uFEFF*1*\u200E"))
+        assertEquals(1, parseMenuNumber("*\u200E1\u200F*"))
+        assertEquals(1, parseMenuNumber("opção \u200E1\u200F"))
+        assertEquals(2, parsePlainMenuNumber("\u200E2\u200F"))
+        assertEquals(3, parseQuantity("\uFEFF3\u200E"))
+        assertEquals(3, parseQuantity("\u200E*3*\u200F"))
+        assertEquals(CashAnswer.Amount(5_000L), parseCashChange("\u200E50\uFEFF"))
+    }
+
+    @Test
+    fun `apostrophe liquor brands are rejected as names and trailing newline is trimmed`() {
+        assertNull(parseOrderClientName("Jack Daniel's"))
+        assertNull(parseOrderClientName("Jack Daniel\u2019s"))
+        assertNull(parseOrderClientName("Ballantine's"))
+        assertNull(parseOrderClientName("Ballantine\u2019s"))
+        assertEquals("Jack", parseOrderClientName("Jack"))
+        assertEquals("Lucas", parseOrderClientName("Lucas\n"))
+        assertEquals("Lucas", parseOrderClientName("\r\nLucas\n"))
+        assertNull(parseOrderClientName("Lucas\nSilva"))
+    }
+
+    @Test
+    fun `parseCashChange accepts common saturday phrases and keeps ambiguous phrase invalid`() {
+        assertEquals(CashAnswer.NoChange, parseCashChange("não preciso de troco"))
+        assertEquals(CashAnswer.NoChange, parseCashChange("não precisa de troco"))
+        assertEquals(CashAnswer.NoChange, parseCashChange("Não precisa de troco!"))
+        assertEquals(CashAnswer.Amount(5_000L), parseCashChange("troco p/ 50"))
+        assertEquals(CashAnswer.Amount(5_000L), parseCashChange("troco p/50"))
+        assertEquals(CashAnswer.Amount(5_000L), parseCashChange("p/ 50"))
+        assertEquals(CashAnswer.Amount(10_000L), parseCashChange("pago com 100"))
+        assertEquals(CashAnswer.Amount(10_000L), parseCashChange("pago com R$ 100,00"))
+        assertEquals(CashAnswer.Amount(10_000L), parseCashChange("vou dar 100"))
+        assertEquals(CashAnswer.Invalid, parseCashChange("não tenho troco"))
+    }
+}
