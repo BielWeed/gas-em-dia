@@ -172,7 +172,7 @@ class OrderStateMachine(
         ctx: OrderTurnContext,
     ): OrderDecision {
         // 0. Cheiro de gás passa na frente de tudo: pedido pela metade, loja fechada, conversa parada com a loja.
-        if ((input.mediaKind == MediaKind.TEXT || input.mediaKind == MediaKind.IMAGE_WITH_CAPTION) && isGasLeak(input.text)) {
+        if (saysGasLeak(input.mediaKind, input.text)) {
             return gasLeak(state, ctx)
         }
 

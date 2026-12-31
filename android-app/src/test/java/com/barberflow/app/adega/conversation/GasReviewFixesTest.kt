@@ -104,13 +104,42 @@ class GasReviewFixesTest {
             "Fiz a troca do botijão e tá saindo gás", "depois da troca tá saindo gás do botijão", "o entregador colocou o botijão e tá saindo gás",
             "comprei hoje e tá saindo gás do registro", "hoje tá saindo gás do botijão", "a entrega chegou e tá saindo gás", "paguei 120 reais e tá saindo gás do botijão",
             "tá saindo o gás do botijão, o que eu faço?",
+            "tá saindo gás da mangueira, quanto custa uma nova?", "tá saindo gás do botijão, quanto tempo vocês demoram?",
+            "tá saindo gás do registro, qual o preço de um novo?", "tá saindo muito gás e não sei quanto tempo faz",
+            "não sei há quanto tempo tá saindo gás do botijão", "qual o preço do registro? o meu tá saindo gás", "tá saindo gás do botijão a quanto tempo?",
+            "tá saindo gás da mangueira, por quanto vende uma nova?", "a mangueira tá saindo gás, vocês vendem outra a quanto?",
         )
         assertEquals(emptyList<String>(), leaks.filterNot(::isGasLeak))
         val normal = listOf(
             "botijão cheio de gás", "quero um botijao cheio de gas", "quanto tá saindo o gás?", "tá saindo o gás pra entrega?", "o gás tá saindo a 120?",
-            "quero gás inteiro", "tá saindo gás hoje?", "quero um gás cheio", "meu gás já tá saindo?",
+            "quanto tá saindo o gás do botijão?", "quanto é que tá saindo gás aí?", "quanto q ta saindo o gas do botijao", "tá saindo gás a quanto?",
+            "por quanto tá saindo o gás do botijão?", "quero gás inteiro", "tá saindo gás hoje?", "quero um gás cheio", "meu gás já tá saindo?",
         )
         assertEquals(emptyList<String>(), normal.filter(::isGasLeak))
+    }
+
+    @Test
+    fun `sinal de vazamento junto com preco avisa em cada passo do pedido e com a loja fechada`() {
+        val script = listOf("me vê um gás", "tenho", "2", "Rua A, 10", "pix")
+        val said = listOf("ta saindo gas da mangera, qto custa outra?", "quanto tá saindo o gás? o botijão tá chiando", "to meio tonto, vazndo gas aqui")
+        val sample = SampleRevenda.gasDoBairro()
+        for (text in said) {
+            for (stopAt in 0..script.size) {
+                val p = GasPhone().known()
+                script.take(stopAt).forEach { p.say(it) }
+                val reply = p.say(text)
+                assertTrue("passo $stopAt, $text: $reply", reply.contains("193"))
+                assertEquals(OrderStep.HANDOFF, p.step)
+                assertTrue(p.last.humanRequested)
+            }
+            val closed = GasPhone(sample.copy(settings = sample.settings.copy(isOpen = false)))
+            val reply = closed.say(text)
+            assertTrue("fechada, $text: $reply", reply.contains("193") && !reply.contains("fechad"))
+            // Quem já recebeu o aviso de loja fechada também é orientado.
+            val told = GasPhone(sample.copy(settings = sample.settings.copy(isOpen = false)))
+            told.say("me vê um gás")
+            assertTrue(text, told.say(text).contains("193"))
+        }
     }
 
     @Test

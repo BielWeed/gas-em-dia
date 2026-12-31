@@ -441,11 +441,20 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
             "${prefix("💬 ")}Pode deixar! Já avisei a *${safe(reply.storeName)}*. Logo alguém te responde por aqui. " +
                 "Se quiser voltar ao atendimento automático, é só mandar o número 0."
 
-        is OrderReply.InvalidInput -> joinBlocks(
-            "${prefix("🤔 ")}*Opa, essa eu não entendi.*",
-            reply.currentOptions,
-            if (reply.zeroOpensMenu) "Para recomeçar, mande *0*." else "",
-        )
+        is OrderReply.InvalidInput -> if (reply.givingUp) {
+            joinBlocks(
+                "${prefix("📝 ")}*Ainda não fiz este pedido.*",
+                "Para desistir, responda *0*." +
+                    if (reply.hasOpenOrder) "\nPara cancelar um pedido que você já fez, escreva *atendente*." else "",
+                "Para continuar com este pedido:\n${reply.currentOptions}",
+            )
+        } else {
+            joinBlocks(
+                "${prefix("🤔 ")}*Opa, essa eu não entendi.*",
+                reply.currentOptions,
+                if (reply.zeroOpensMenu) "Para recomeçar, mande *0*." else "",
+            )
+        }
 
         is OrderReply.LoopBreakerHandoff ->
             "${prefix("💬 ")}Desculpa, não estou conseguindo te entender. Já avisei a *${safe(reply.storeName)}*, e alguém continua com você por aqui."

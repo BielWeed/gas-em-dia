@@ -111,7 +111,7 @@ class PessoasSemCadastroTest : ClientesTelaHarness() {
         bloquearNaPagina("Ana Paula")
         esperar("bloqueou") { binding(ana.conversationId)?.blocked == true }
         esperar("a faixa apareceu") { texts().contains("Ana Paula bloqueado.") && !ocupado }
-        assertNull("a linha saiu", nodeWithDescriptionOrNull("Bloquear Ana Paula"))
+        esperar("a linha saiu") { nodeWithDescriptionOrNull("Bloquear Ana Paula") == null }
         mostra("João Entregas", "Desfazer")
         assertFalse("só ela foi bloqueada", binding(joao.conversationId)!!.blocked)
 
@@ -272,6 +272,24 @@ class PessoasSemCadastroTest : ClientesTelaHarness() {
         mostra("Bloquear Ana Paula?")
         confirmarBloqueio()
         esperar("bloqueou depois do giro") { binding(ana.conversationId)?.blocked == true }
+    }
+
+    @Test
+    fun `a real client never shows on the page while the clients are still being read`() {
+        semear(listOf(andre), listOf(conversaAndre, ana))
+        abrirTela()
+        abrirSemCadastro()
+        // Ao girar, as conversas podem chegar antes dos clientes: a do André fica sem dono por um instante.
+        dados = lerDados().copy(clients = emptyList(), clientsLoaded = false)
+        girar()
+        assertNull(nodeWithDescriptionOrNull("Bloquear André Souza"))
+        naoMostra("André Souza", "Ninguém sem cadastro")
+        mostra("Carregando…")
+        dados = lerDados()
+        repeat(2) { settle() }
+        assertNull(nodeWithDescriptionOrNull("Bloquear André Souza"))
+        assertNotNull(nodeWithDescriptionOrNull("Bloquear Ana Paula"))
+        naoMostra("Carregando…")
     }
 
     @Test

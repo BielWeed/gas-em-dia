@@ -65,10 +65,6 @@ private fun addressHasHouseNumber(address: String): Boolean {
     return firstComma > 0 && segmentHasTrailingHouseNumber(trimmed.substring(0, firstComma))
 }
 
-/** Só texto e legenda contam: áudio e foto sem legenda não dizem nada ao robô. */
-private fun saysGasLeak(kind: MediaKind, body: String): Boolean =
-    (kind == MediaKind.TEXT || kind == MediaKind.IMAGE_WITH_CAPTION) and isGasLeak(body)
-
 /**
  * Motor de entrada da revenda plugado na porta [InboundConversationEngine] da Fase 1.
  * Encaminha para o coordenador todas as mídias exceto [MediaKind.TEXT] (tratado como texto
@@ -345,7 +341,7 @@ class OrderConversationCoordinator(
             // (2-bis) A tela deste passo ainda está na fila, de um lote anterior (ou foi reapresentada): o que o cliente
             // mandou responde a tela velha. Não escolhe nem grava nada, e a MESMA linha é entregue agora.
             // Em "Quantos vasilhames vazios?" o 0 é "nenhum", não o comando de voltar.
-            val zeroIsACount = state.step == OrderStep.RETURNABLE_BOTTLE && state.askingEmptyCount && normalized == "0"
+            val zeroIsACount = state.step == OrderStep.RETURNABLE_BOTTLE && state.askingEmptyCount && parseMenuNumber(turn.body) == 0
             if (screen == Screen.QUEUED && state.step.answersAScreen() && (zeroIsACount || !isGlobalCommand(normalized, turn.body))) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
@@ -554,13 +550,14 @@ class OrderConversationCoordinator(
 
     /**
      * O texto fura a guarda do comprovante pendente? Só `TEXT` que seja APAGAR, status ("status"/"meu pedido", ou "3" com o
-     * atalho do menu valendo) ou loja ("loja"/"atendente", ou "4" com o atalho valendo). Mídia nunca fura, nem com legenda
+     * atalho do menu valendo) ou loja ("loja"/"atendente", ou "4" com o atalho valendo). Mídia só fura avisando de gás, nunca com legenda
      * que pareça comando; "0"/"menu", "1" e "2" também não. As mesmas funções da máquina, para as duas nunca divergirem.
      */
     private suspend fun cutsThroughPixReceiptGuard(turn: InboundTurn, state: OrderConversationState): Boolean {
+        if (saysGasLeak(turn.mediaKind, turn.body)) return true
         if (turn.mediaKind != MediaKind.TEXT) return false
         val normalized = normalizeCommand(turn.body)
-        if (isApagarCommand(normalized) || isGasLeak(turn.body)) return true
+        if (isApagarCommand(normalized)) return true
         val number = parseMenuNumber(turn.body)
         val menuNumbers = (number == 3 || number == 4) &&
             runner.shortcutsActiveFor(turn.clientId, state, turn.now)

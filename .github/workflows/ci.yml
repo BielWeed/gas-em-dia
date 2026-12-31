@@ -98,6 +98,8 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5]
     env:
       TEST_GRUPO: nativo
+      # Fotos das telas de teste (nomes e telefones inventados): saem junto com os relatorios.
+      BF_CAPTURAS: ${{ github.workspace }}/android-app/build/reports/fotos
       TEST_SHARD: ${{ matrix.shard }}
       TEST_SHARDS: ${{ strategy.job-total }}
     steps:

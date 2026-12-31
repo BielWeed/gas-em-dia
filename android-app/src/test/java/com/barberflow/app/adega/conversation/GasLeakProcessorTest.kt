@@ -257,6 +257,85 @@ class GasLeakProcessorTest {
     }
 
     @Test
+    fun `com voce, vazamento com erro de digitacao e pergunta de preco e respondido`() = runBlocking<Unit> {
+        val t = ownerAnswered() + 1_000L
+        assertEquals(SendResult.Sent, turn(t, event("vaza", "ta saindo gas da mangera qto custa outra", time = t)))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("193"))
+        assertEquals(AttentionReason.HUMAN, attentionFor(chat))
+    }
+
+    @Test
+    fun `quem pediu a loja e espera tambem e orientado no vazamento`() = runBlocking<Unit> {
+        var t = clock
+        assertEquals(SendResult.Sent, turn(t, event("m1", "Oi", time = t)))
+        t += 1_000L
+        assertEquals(SendResult.Sent, turn(t, event("m2", "atendente", time = t)))
+        assertEquals(AttentionReason.HUMAN, attentionFor(chat))
+        t += 1_000L
+        assertEquals(SendResult.Sent, turn(t, event("vaza", "vazndo gas aqui, quanto custa a mangueira?", time = t)))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.contains("193"))
+    }
+
+    @Test
+    fun `vazamento em duas mensagens seguidas e respondido, juntas ou separadas`() = runBlocking<Unit> {
+        val pairs = listOf(
+            "tá saindo gás" to "quanto custa a mangueira?", "quanto tá saindo o gás?" to "é que tá vazando aqui",
+            "a mangueira tá" to "saindo gás", "tô sentindo um cheiro" to "de gás", "me vê um gás" to "vem logo, tô tonto com esse cheiro",
+        )
+        var t = clock
+        for ((i, pair) in pairs.withIndex()) for (together in listOf(true, false)) {
+            db.dao().deleteConversation(chat)
+            db.dao().saveMessagingBinding(bindings.get(chat)!!.copy(paused = false, attentionReason = null, attentionAt = null))
+            t += 3_600_000L
+            assertEquals(SendResult.Sent, turn(t, event("oi$i$together", "Oi", time = t)))
+            val before = fake.sent.size
+            t += 60_000L
+            val first = event("a$i$together", pair.first, time = t)
+            val second = event("b$i$together", pair.second, time = t + 2_000L)
+            t += 2_000L
+            if (together) {
+                turn(t, first, second)
+            } else {
+                turn(t - 2_000L, first)
+                turn(t, second)
+            }
+            val sent = fake.sent.drop(before).map { it.second }
+            assertTrue("$pair juntas=$together: $sent", sent.any { it.contains("193") })
+            assertEquals("$pair juntas=$together", AttentionReason.HUMAN, attentionFor(chat))
+        }
+    }
+
+    @Test
+    fun `video ou foto com legenda de vazamento avisa, com e sem com voce`() = runBlocking<Unit> {
+        var t = clock
+        for (kind in listOf(MediaKind.OTHER, MediaKind.IMAGE_WITH_CAPTION)) for (paused in listOf(false, true)) {
+            db.dao().deleteConversation(chat)
+            db.dao().saveMessagingBinding(bindings.get(chat)!!.copy(paused = false, attentionReason = null, attentionAt = null))
+            t += 3_600_000L
+            assertEquals(SendResult.Sent, turn(t, event("oi$kind$paused", "Oi", time = t)))
+            if (paused) {
+                t += 1_000L
+                turn(t, event("dono$kind", "Eu te atendo por aqui", own = true, time = t))
+                assertTrue(bindings.get(chat)!!.paused)
+            }
+            t += 60_000L
+            assertEquals("$kind pausada=$paused", SendResult.Sent, turn(t, event("v$kind$paused", "🎥 tá vazando gás aqui", time = t, mediaKind = kind)))
+            assertTrue(fake.sent.last().second, fake.sent.last().second.contains("193"))
+            assertEquals(AttentionReason.HUMAN, attentionFor(chat))
+        }
+    }
+
+    @Test
+    fun `reacao que cita vazamento nao avisa`() = runBlocking<Unit> {
+        var t = clock
+        assertEquals(SendResult.Sent, turn(t, event("m1", "Oi", time = t)))
+        val before = fake.sent.size
+        t += 1_000L
+        turn(t, event("r1", "Reagiu com 👍 a \"tá vazando gás\"", time = t, mediaKind = MediaKind.REACTION))
+        assertEquals(before, fake.sent.size)
+    }
+
+    @Test
     fun `mensagem comum na pausa continua com a loja`() = runBlocking<Unit> {
         val t = ownerAnswered() + 1_000L
         val before = fake.sent.size

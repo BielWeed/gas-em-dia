@@ -488,6 +488,10 @@ sealed interface OrderReply {
         val currentOptions: String,
         /** Aqui o "0" abre o menu: a mensagem ensina a recomeçar. */
         val zeroOpensMenu: Boolean = false,
+        /** No resumo, o cliente parece desistir ("cancelar"): diz que nada foi pedido e como sair, em vez de só "1 Confirmar pedido". */
+        val givingUp: Boolean = false,
+        /** Ele pode estar falando de um pedido já feito, que só a loja cancela. */
+        val hasOpenOrder: Boolean = false,
     ) : OrderReply
 
     /** Despedida do corta-loop no 3º erro consecutivo (`loop_breaker_handoff`). */

@@ -44,6 +44,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -808,10 +809,12 @@ class RotationSaveDefectsTest : ShellHarness() {
                 soltar.countDown()
             }
 
-            assertTrue(
-                "o resultado da exclusão precisa aparecer na tela recriada; tem: ${texts(rotated)}",
-                awaitCondition { texts(rotated).any { it == ERASE_COMPLETE_MESSAGE } },
-            )
+            val apareceu = awaitCondition { texts(rotated).any { it == ERASE_COMPLETE_MESSAGE } }
+            if (!apareceu) {
+                val antes = texts(rotated)
+                repeat(20) { Thread.sleep(50); settle() }
+                fail("resultado da exclusão fora da tela; com mais quadros apareceu=${ERASE_COMPLETE_MESSAGE in texts(rotated)}; antes=$antes; depois=${texts(rotated)}")
+            }
             assertEquals("aviso precisa aparecer uma única vez", 1, countExactText(rotated, ERASE_COMPLETE_MESSAGE))
             assertEquals("os clientes saíram do banco", 0, runBlocking { db.dao().clients().first() }.size)
             assertEquals("America/Manaus", runBlocking { db.dao().settingsValue() }?.timezone)

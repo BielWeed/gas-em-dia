@@ -339,6 +339,7 @@ class RobotTextNeverLooksLikeMediaTest {
         add(OrderReply.LgpdKept(""))
         add(OrderReply.HandoffHuman("Revenda Teste"))
         add(OrderReply.InvalidInput("1 para continuar"))
+        add(OrderReply.InvalidInput("1 para continuar", givingUp = true, hasOpenOrder = true))
         add(OrderReply.LoopBreakerHandoff("Revenda Teste"))
     }
 
