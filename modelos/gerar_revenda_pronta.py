@@ -108,7 +108,7 @@ for atras in range(42, 0, -1):
     for minuto in sorted(SORTE.sample(range(8 * 60, fim, 7), quantos)):
         pedido(dia, minuto, SORTE.choice(clientes), "CANCELLED" if SORTE.random() < 0.05 else "DELIVERED", sorteia(), SORTE.choices(*PAGAMENTOS)[0])
 # Hoje: três já entregues cedo e um pedido em cada situação, para a tela de Pedidos abrir cheia.
-RITMO = 1.0 if AGORA is None else min(1.0, (AGORA - 1) / 90)
+RITMO = 1.0 if AGORA is None else max(0.0, min(1.0, (AGORA - 1) / 90))
 for minuto, c, situacao, cesta, pagamento in [
     (485, 3, "DELIVERED", CESTAS[0][0], "PIX"), (502, 8, "DELIVERED", CESTAS[2][0], "CARD"), (520, 12, "DELIVERED", CESTAS[1][0], "CASH"),
     (548, 5, "OUT_FOR_DELIVERY", CESTAS[0][0], "GAS_VOUCHER"), (561, 17, "ACCEPTED", CESTAS[3][0], "CARD"),

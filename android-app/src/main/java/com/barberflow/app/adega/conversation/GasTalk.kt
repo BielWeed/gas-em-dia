@@ -24,8 +24,9 @@ private val LEAK_TALK = Regex(
 /** Pedido ou preço na mesma frase: segue o caminho normal. */
 private val ASKS_TO_BUY = Regex(
     "(?<!nao )\\b(?:quero|queria|gostaria de|manda|mandar|mande|envia|enviar|traz|trazer|traga|ve(?! o (?:gas|gaz|botijao))|vende|vendem|comprar|preciso(?: de)?|troca|trocar)" +
-        "(?: (?!alguem|ajuda|devolver|cancelar|ver\\b)[a-z0-9]+){0,2} (?:gas|gaz|botijao|botijoes|agua|aguas|galao|galoes|p\\d+|mangueira|registro)\\b|" +
-        "^(?:(?:oi|ola|bom dia|boa tarde|boa noite|mais) )*(?:\\d+|um|uma|dois|duas|outro|outra) (?:gas|gaz|botijao|botijoes|agua|aguas|galao|galoes|p\\d+)\\b(?! (?:(?:ta|esta|tao|estao) )?va[sz])|" +
+        "(?: (?!alguem|ajuda|devolver|cancelar|reclamar|saber|tecnico|socorro|gente|entregador|ver\\b)[a-z0-9]+){0,2} (?:gas|gaz|botijao|botijoes|agua|aguas|galao|galoes|p ?\\d+|mangueira|registro)\\b|" +
+        "^(?:(?:oi|ola|bom dia|boa tarde|boa noite|mais) )*(?:\\d+|um|uma|dois|duas|tres|quatro|outro|outra) (?:gas|gaz|botijao|botijoes|agua|aguas|galao|galoes|p ?\\d+)\\b" +
+        "(?! (?:que |aqui )?(?:[a-z]+ )?(?:(?:ta|esta|tao|estao) )?(?:va[sz]|chiando|perdendo|pegando|saindo|escapando|com (?:vazamento|cheiro)))|" +
         "\\b(?:quanto|qnto|qto)\\b(?! tempo)|\\b(?:preco|valor|custa)\\b",
 )
 /** "Rua do Cheiro, 10": nome de lugar, não conversa. */
