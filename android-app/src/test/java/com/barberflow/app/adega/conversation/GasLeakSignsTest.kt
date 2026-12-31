@@ -17,11 +17,12 @@ class GasLeakSignsTest {
         "fogo na cozinha", "tá vazando, passei água e sabão e borbulhou", "tá chiando, fiz o teste da água", "passei água com sabão e fez bolha, tá vazando",
         "tem um vazamento aqui e pedi água também", "tá vazando muito aqui, tem um galão de água do lado", "explodiu, joguei água", "incêndio, joguei água",
         "um cheiro forte na cozinha perto da torneira", "ta saindo gas na cozinha vcs entregam outro hoje?", "tá saindo gás desde hoje cedo o que eu faço?",
+        "a água acabou tô com um cheiro forte em casa", "quero água também tem um cheiro estranho aqui", "o galão tá chiando", "o botijão tá furado", "a mangueira tá rachada",
         "cheiro ruim perto do fogão", "tem cheiro forte aqui, traz uma água também",
     )
     private val prices = listOf(
         "quanto custa uma nova?", "qual o preço?", "quanto tá o gás?", "quanto tá saindo o gás?", "a quanto?", "por quanto vocês trocam?", "qual o valor da entrega?",
-        "vocês entregam hoje?", "me vê um gás", "quero 2 p13 na troca",
+        "vocês entregam hoje?", "me vê um gás", "quero 2 p13 na troca", "me vê uma água", "quero um galão", "manda 2 águas",
     )
     private val typos = listOf(
         "ta vazndo gas", "vazano gas", "vasando gaz", "vazamemto de gas", "ta vazado gas", "xero de gas", "chero de gas", "cherio de gas", "cheirano gas", "ta saino gas da mangera",
@@ -33,7 +34,8 @@ class GasLeakSignsTest {
         "quanto q ta saindo o gas do botijao", "tá saindo gás a quanto?", "por quanto tá saindo o gás do botijão?", "qual o valor que tá saindo o gás", "qual o preço que tá saindo o p13?",
         "tá saindo o gás pra entrega?", "o gás tá saindo a 120?", "tá saindo gás hoje?", "meu gás já tá saindo?", "meu gás já tá saindo", "já tá saindo o gás", "o gás já saiu?",
         "quanto custa a mangueira?", "quanto custa o registro?", "vende mangueira e registro?", "quanto tá saindo a troca da mangueira", "quanto tá o gás", "me vê um gás",
-        "quero trocar o botijão", "botijão cheio de gás", "tenho 2 vazios", "o botijão tá vazio", "galão vazando", "água vazando do galão", "a água tá com cheiro ruim", "o galão que vocês trouxeram tá vazando", "tá vazando água", "tá vazando do galão", "a torneira do bebedouro tá vazando",
+        "quero trocar o botijão", "botijão cheio de gás", "tenho 2 vazios", "o botijão tá vazio", "galão vazando", "água vazando do galão", "a água tá com cheiro ruim", "o galão que vocês trouxeram tá vazando", "tá vazando água", "tá vazando do galão", "tá vazando meu galão", "vazou meu galão", "coloquei a água no bebedouro, o galão tá vazando",
+        "o gás tá saindo pelo mesmo preço?", "não dá pra fechar o gás por 110?", "vocês vendem mangueira solta?", "a torneira do bebedouro tá vazando",
         "água com cheiro estranho", "tenho aqui um botijão cheio de gás", "quero um botijão cheio de gás aqui em casa", "sem fogo na cozinha", "sem cheiro",
         "gás do povo", "Rua do Fogo, 12", "Rua Chile, 30", "é pro casamento da minha filha", "tô saindo de casa, deixa na portaria", "tô saindo agora", "acabou o fogo do fogão",
     )

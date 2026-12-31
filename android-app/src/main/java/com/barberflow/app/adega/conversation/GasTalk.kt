@@ -36,12 +36,12 @@ private val GAS_IN_THE_AIR = Regex(
     "\\b(?:sentindo|sentino|senti|sinto) (?:um |muito |o )*(?:gas|gaz)\\b|" +
         "\\b(?:casa|cozinha|quarto|sala|banheiro|apartamento|aqui|tudo) (?:(?!bot|but|buj)[a-z]+ ){0,2}chei[ao] de (?:gas|gaz)\\b|" +
         "\\bperdendo (?:muito |o )?(?:gas|gaz)\\b|\\b(?:sai|saiu) (?:muito |um |o )*(?:gas|gaz) (?:do|da|pelo|pela) $SOURCE\\b|" +
-        "\\b(?:gas|gaz) (?:ta |esta )?saindo pel[oa]\\b",
+        "\\b(?:gas|gaz) (?:ta |esta )?saindo pel[oa] (?!mesmo|preco|valor|pix|promo|vale|dinheiro|cartao)",
 )
 /** Peça que soltou ou furou, registro que não fecha. */
 private val BROKEN_PART = Regex(
-    "\\bmangueira (?:do gas |do botijao |do fogao )?(?:ta |esta )?(?:soltou|solta|furou|furada|rasgou|rasgada|estourou)\\b|\\b(?:soltou|furou|rasgou|estourou) a mangueira\\b|" +
-        "\\bnao (?:consigo|consegui|da para|da pra|quer) fechar (?:o |a )?(?:registro|gas|valvula)\\b|\\bregistro (?:do gas |do botijao )?nao (?:fecha|quer fechar|ta fechando)\\b",
+    "\\bmangueira (?:do gas |do botijao |do fogao )?(?:(?:ta |esta )?(?:soltou|furou|furada|rasgou|rasgada|rachou|rachada|estourou)|(?:ta |esta )(?:solta|com furo))\\b|\\b(?:registro|valvula|regulador) soltou\\b|\\bbotijao (?:ta |esta )?furado\\b|\\b(?:soltou|furou|rasgou|estourou) a mangueira\\b|" +
+        "\\bnao (?:consigo|consegui|da para|da pra|quer) fechar (?:o |a )?(?:registro|valvula)\\b|\\bregistro (?:do gas |do botijao )?nao (?:fecha|quer fechar|ta fechando)\\b",
 )
 private val COMING_OUT = Regex("saindo (?:muito |um )*(?:gas|gaz)|(?:gas|gaz) (?:ta |esta |)?saindo (?:(?:do|da|pelo|pela|no|na) $SOURCE|muito)")
 /** "O gás tá saindo sozinho": ninguém fala assim de preço nem de entrega. */
@@ -78,16 +78,18 @@ private fun repaired(word: String): String = when {
 }
 
 private const val WATER = "(?:agua|galao|galoes|garrafao|garrafoes|mineral|bebedouro|torneira)"
-private const val WATER_SIGN = "(?:va[sz](?:a|ando|ano|ou|amento|amentos)|escapando|chiando|chiado|cheiro|cheirando|fedendo|fedor|odor)"
+private const val WATER_SIGN = "(?:va[sz](?:a|ando|ano|ou|amento|amentos)|cheiro|cheirando|fedendo|fedor|odor)"
 /** A água é a origem: "galão vazando", "vazando água", "a água tá com cheiro ruim". Água só citada junto não desfaz sinal nenhum. */
 private val WATER_IS_THE_SOURCE = Regex(
-    "\\b$WATER(?: (?!e\\b|mas\\b|porque\\b|pq\\b|ai\\b)[a-z0-9]+){0,6} $WATER_SIGN\\b|" +
-        "\\b$WATER_SIGN (?:(?:muita|um|a|o|de|do|da|no|na|pelo|pela|ruim|forte|estranho|horrivel) )*$WATER\\b",
+    "\\b$WATER(?: (?!(?:e|mas|porque|pq|ai|to|tou|estou|sentindo|senti|tem|acabou)\\b)[a-z0-9]+){0,6} $WATER_SIGN\\b|" +
+        "\\b$WATER_SIGN (?:(?:muita|um|a|o|meu|minha|de|do|da|no|na|pelo|pela|ruim|forte|estranho|horrivel) )*$WATER\\b",
 )
+/** "Me vê uma água", "quero um galão": água pedida, não a origem do cheiro nem do vazamento. */
+private val WATER_ORDERED = Regex("\\b(?:ve|quero|queria|manda|mandar|traz|trazer|preciso(?: de)?|pedi|vou querer) (?:[a-z0-9]+ )?$WATER\\b")
 /** O teste do sabão, ou água jogada no botijão: quem fala disso procura vazamento de gás. */
-private val LEAK_TEST = Regex("\\b(?:sabao|detergente|espuma|bolhas?|borbulh[a-z]+)\\b|\\b(?:passei|joguei|botei|coloquei|pus|usei|teste (?:da|de|com)) (?:a |com )?agua\\b")
+private val LEAK_TEST = Regex("\\b(?:sabao|detergente|espuma|bolhas?|borbulh[a-z]+)\\b|\\b(?:passei|joguei|botei|coloquei|pus|usei|teste (?:da|de|com)) (?:a |com )?agua(?! no bebedouro)\\b")
 
-private fun onlyWater(said: String): Boolean = WATER_IS_THE_SOURCE.containsMatchIn(said) && !LEAK_TEST.containsMatchIn(said)
+private fun onlyWater(said: String): Boolean = WATER_IS_THE_SOURCE.containsMatchIn(WATER_ORDERED.replace(said, " ")) && !LEAK_TEST.containsMatchIn(said)
 
 /** Cheiro na água é da água; na casa, sem dizer de quê, pode ser gás. */
 private fun smells(words: List<String>): Boolean {

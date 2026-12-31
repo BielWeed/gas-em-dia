@@ -44,7 +44,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -786,7 +785,13 @@ class RotationSaveDefectsTest : ShellHarness() {
 
     /** Os dados já saíram do banco quando a tela gira: a dona precisa ver o resultado, e a loja adotar o fuso do celular. */
     @Test
-    fun `rotating while erasing all data still shows the result once and adopts the device timezone`() {
+    fun `rotating while erasing all data still shows the result once and adopts the device timezone`() = apagarGirando(demoraMs = 0L)
+
+    /** Aparelho lento: o apagar só termina segundos depois do giro, e o aviso ainda precisa aparecer. */
+    @Test
+    fun `rotating while a slow erase is running still shows the result once`() = apagarGirando(demoraMs = 4_000L)
+
+    private fun apagarGirando(demoraMs: Long) {
         val previousTimeZone = TimeZone.getDefault()
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("America/Manaus"))
@@ -805,16 +810,21 @@ class RotationSaveDefectsTest : ShellHarness() {
                 activity.click("Apagar dados")
                 assertTrue("esperava a exclusão entrar em execução", apagando.await(10, TimeUnit.SECONDS))
                 rotated = recreateActivity()
-            } finally {
+            } catch (falha: Throwable) {
                 soltar.countDown()
+                throw falha
+            }
+            if (demoraMs == 0L) {
+                soltar.countDown()
+            } else {
+                kotlin.concurrent.thread { Thread.sleep(demoraMs); soltar.countDown() }
             }
 
-            val apareceu = awaitCondition { texts(rotated).any { it == ERASE_COMPLETE_MESSAGE } }
-            if (!apareceu) {
-                val antes = texts(rotated)
-                repeat(20) { Thread.sleep(50); settle() }
-                fail("resultado da exclusão fora da tela; com mais quadros apareceu=${ERASE_COMPLETE_MESSAGE in texts(rotated)}; antes=$antes; depois=${texts(rotated)}")
-            }
+            // A tela é redesenhada durante a espera inteira: com o limite padrão (3 s de quadros), um aviso que chega depois nunca seria visto.
+            assertTrue(
+                "o resultado da exclusão precisa aparecer na tela recriada; tem: ${texts(rotated)}",
+                awaitCondition(maxVirtualMs = 600_000L) { texts(rotated).any { it == ERASE_COMPLETE_MESSAGE } },
+            )
             assertEquals("aviso precisa aparecer uma única vez", 1, countExactText(rotated, ERASE_COMPLETE_MESSAGE))
             assertEquals("os clientes saíram do banco", 0, runBlocking { db.dao().clients().first() }.size)
             assertEquals("America/Manaus", runBlocking { db.dao().settingsValue() }?.timezone)
