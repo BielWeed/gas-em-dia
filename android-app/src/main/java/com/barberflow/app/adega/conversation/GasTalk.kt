@@ -40,8 +40,8 @@ private val GAS_IN_THE_AIR = Regex(
 )
 /** Peça que soltou ou furou, registro que não fecha. */
 private val BROKEN_PART = Regex(
-    "\\bmangueira (?:do gas |do botijao |do fogao )?(?:(?:ta |esta )?(?:soltou|furou|furada|rasgou|rasgada|rachou|rachada|estourou)|(?:ta |esta )(?:solta|com furo))\\b|\\b(?:registro|valvula|regulador) soltou\\b|\\bbotijao (?:ta |esta )?furado\\b|\\b(?:soltou|furou|rasgou|estourou) a mangueira\\b|" +
-        "\\bnao (?:consigo|consegui|da para|da pra|quer) fechar (?:o |a )?(?:registro|valvula)\\b|\\bregistro (?:do gas |do botijao )?nao (?:fecha|quer fechar|ta fechando)\\b",
+    "\\bmangueira (?:do gas |do botijao |do fogao )?(?:(?:ta |esta )?(?:soltou|furou|furada|rasgou|rasgada|rachou|rachada|estourou)|(?:ta |esta )(?:solta|com furo)|solta d[oa])\\b|\\b(?:registro|valvula|regulador) soltou\\b|\\bbotijao (?:ta |esta )?furado\\b|\\b(?:soltou|furou|rasgou|estourou) a mangueira\\b|" +
+        "\\bnao (?:consigo|consegui|da para|da pra|quer) fechar (?:o |a )?(?:(?:registro|valvula)\\b|gas\\b(?! (?:(?:por|a) \\d|nesse (?:preco|valor)|por esse)))|\\bregistro (?:do gas |do botijao )?nao (?:fecha|quer fechar|ta fechando)\\b",
 )
 private val COMING_OUT = Regex("saindo (?:muito |um )*(?:gas|gaz)|(?:gas|gaz) (?:ta |esta |)?saindo (?:(?:do|da|pelo|pela|no|na) $SOURCE|muito)")
 /** "O gás tá saindo sozinho": ninguém fala assim de preço nem de entrega. */
@@ -81,11 +81,11 @@ private const val WATER = "(?:agua|galao|galoes|garrafao|garrafoes|mineral|bebed
 private const val WATER_SIGN = "(?:va[sz](?:a|ando|ano|ou|amento|amentos)|cheiro|cheirando|fedendo|fedor|odor)"
 /** A água é a origem: "galão vazando", "vazando água", "a água tá com cheiro ruim". Água só citada junto não desfaz sinal nenhum. */
 private val WATER_IS_THE_SOURCE = Regex(
-    "\\b$WATER(?: (?!(?:e|mas|porque|pq|ai|to|tou|estou|sentindo|senti|tem|acabou)\\b)[a-z0-9]+){0,6} $WATER_SIGN\\b|" +
+    "\\b$WATER(?: (?!(?:e|mas|porque|pq|ai|to|tou|estou|sentindo|senti|tem um|acabou)\\b)[a-z0-9]+){0,6} $WATER_SIGN\\b|" +
         "\\b$WATER_SIGN (?:(?:muita|um|a|o|meu|minha|de|do|da|no|na|pelo|pela|ruim|forte|estranho|horrivel) )*$WATER\\b",
 )
 /** "Me vê uma água", "quero um galão": água pedida, não a origem do cheiro nem do vazamento. */
-private val WATER_ORDERED = Regex("\\b(?:ve|quero|queria|manda|mandar|traz|trazer|preciso(?: de)?|pedi|vou querer) (?:[a-z0-9]+ )?$WATER\\b")
+private val WATER_ORDERED = Regex("\\b(?:ve|quero|queria|manda|mandar|traz|trazer|preciso(?: de)?|pedi|vou querer) (?:[a-z0-9]+ )?$WATER\\b(?:(?: de)? (?:agua|mineral)\\b)?")
 /** O teste do sabão, ou água jogada no botijão: quem fala disso procura vazamento de gás. */
 private val LEAK_TEST = Regex("\\b(?:sabao|detergente|espuma|bolhas?|borbulh[a-z]+)\\b|\\b(?:passei|joguei|botei|coloquei|pus|usei|teste (?:da|de|com)) (?:a |com )?agua(?! no bebedouro)\\b")
 

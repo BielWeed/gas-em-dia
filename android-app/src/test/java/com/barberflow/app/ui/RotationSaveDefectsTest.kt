@@ -821,10 +821,8 @@ class RotationSaveDefectsTest : ShellHarness() {
             }
 
             // A tela é redesenhada durante a espera inteira: com o limite padrão (3 s de quadros), um aviso que chega depois nunca seria visto.
-            assertTrue(
-                "o resultado da exclusão precisa aparecer na tela recriada; tem: ${texts(rotated)}",
-                awaitCondition(maxVirtualMs = 600_000L) { texts(rotated).any { it == ERASE_COMPLETE_MESSAGE } },
-            )
+            val apareceu = awaitCondition(maxVirtualMs = 600_000L) { texts(rotated).any { it == ERASE_COMPLETE_MESSAGE } }
+            assertTrue("o resultado da exclusão precisa aparecer na tela recriada; tem: ${texts(rotated)}", apareceu)
             assertEquals("aviso precisa aparecer uma única vez", 1, countExactText(rotated, ERASE_COMPLETE_MESSAGE))
             assertEquals("os clientes saíram do banco", 0, runBlocking { db.dao().clients().first() }.size)
             assertEquals("America/Manaus", runBlocking { db.dao().settingsValue() }?.timezone)
