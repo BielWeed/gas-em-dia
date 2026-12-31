@@ -236,7 +236,6 @@ class OrderMessagesTest {
         val expectedWithEmojis = """
             🛵 *Seu pedido #20 saiu para entrega, Ana!*
 
-            🕒 *Previsão de entrega:* 30 a 45 min
             💰 *Total:* R$ 25,00 (dinheiro)
             💵 O entregador leva *R$ 25,00* de troco (para R$ 50,00).
             🔄 Deixe *2 vasilhames vazios* separados para trocar na entrega.
@@ -244,7 +243,8 @@ class OrderMessagesTest {
         assertEquals(expectedWithEmojis, withEmojis)
 
         val withoutEmojis = OrderMessages.customerDispatchText(OrderWithItems(order, listOf(litrao)), withEmojis = false)
-        assertTrue(withoutEmojis.contains("*Previsão de entrega:* 30 a 45 min"))
+        // O prazo conta do pedido: repetido na saída, parece que a espera recomeçou.
+        assertFalse(withoutEmojis.contains("30 a 45 min"))
         assertTrue(withoutEmojis.contains("Deixe *2 vasilhames vazios* separados para trocar na entrega."))
         assertTrue(
             withoutEmojis.none { ch ->
@@ -304,7 +304,6 @@ class OrderMessagesTest {
         val expected = """
             🛵 *Seu pedido #21 saiu para entrega!*
 
-            🕒 *Previsão de entrega:* 30 a 45 min
             💰 *Total:* R$ 20,00 (Pix)
         """.trimIndent()
 

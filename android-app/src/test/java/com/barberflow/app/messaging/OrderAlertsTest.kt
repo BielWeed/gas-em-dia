@@ -225,6 +225,13 @@ class OrderAlertsTest : OwnerNoticeHarness() {
 
     // ---------- o texto ----------
 
+    @Test fun `the sold out label hides the plain package name`() {
+        assertEquals("Gás P13", soldOutLabel("Gás P13", "Unidade"))
+        assertEquals("Heineken Lata", soldOutLabel(" Heineken ", " Lata "))
+        assertEquals("Gelo", soldOutLabel("Gelo", ""))
+        assertEquals("Lata", soldOutLabel("", "Lata"))
+    }
+
     @Test fun `the money is written like the rest of the app, in reais from cents`() {
         assertEquals("Pedido novo de Marina — R$ 1.284,90", OrderAlerts.title(OrderNoticeKind.CREATED, "Marina", 128_490L))
         assertEquals("Pedido novo de Marina — R$ 0,05", OrderAlerts.title(OrderNoticeKind.CREATED, "Marina", 5L))

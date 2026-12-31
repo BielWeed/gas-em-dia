@@ -498,7 +498,7 @@ class OrderReplyFormatterTest {
             categoriesFrom4 = categories,
         )
         assertEquals(
-            "O pedido mínimo para entrega é *R$ 30,00*. Faltam *R$ 19,10* para fechar.\n\n" +
+            "O pedido mínimo é *R$ 30,00*. Faltam *R$ 19,10* para fechar.\n\n" +
                 "*Seu pedido:*\n" +
                 "1 Skol Litrão 1 L · gelada, R$ 10,90\n" +
                 "*R$ 10,90*\n\n" +
@@ -513,7 +513,7 @@ class OrderReplyFormatterTest {
             withEmojis.format(reply),
         )
         assertEquals(
-            "*Pedido mínimo para entrega: R$ 30,00.* Faltam *R$ 19,10* para fechar.\n\n" +
+            "*Pedido mínimo: R$ 30,00.* Faltam *R$ 19,10* para fechar.\n\n" +
                 "*Seu pedido:*\n" +
                 "• 1 Skol Litrão 1 L · gelada, R$ 10,90\n" +
                 "*R$ 10,90*\n\n" +

@@ -53,14 +53,18 @@ private val PLACE_START = Regex(
 )
 private val QUESTION_START = Regex("^(?:e |mas )?(?:quanto|qual|quais|voces?|vcs?|tem|aceitam?|pode|posso|da|como|quando|que|onde|demora|cade)\\b")
 
-/** Desistência é frase curta; numa descrição longa de lugar, "não consigo" é outra coisa. */
-private const val MAX_GIVING_UP_WORDS = 7
+private val GIVES_UP_WHOLE = listOf(
+    "(?:(?:oi|ah|entao|nao|eu|quero|queria|prefiro|pode|vou|melhor|favor|por favor) )*(?:cancela|cancelar|cancele|cancelei|desist[a-z]+)" +
+        "(?: (?:o|a|do|da|meu|minha|esse|este|essa|isso|tudo|ai|por|favor|pedido|gas|agua|compra|mais|entao|obrigado|obrigada))*",
+    "(?:eu )?nao (?:quero|preciso|posso|consigo|vou querer|vou|da) mais(?: (?:nao|nada|o|pedido|gas|agua|pedir|comprar|obrigado|obrigada))*",
+    "(?:eu )?nao (?:quero|vou querer)(?: nada)?(?: obrigado| obrigada)?|nao vai dar|nao|deixa (?:pra|para) la|deixa quieto|esquece",
+).map { Regex("^(?:$it)$") }
 
-/** "Cancelar", "não quero mais": desiste, em vez de dizer onde mora. "Rua da Cancela, 10" e "Fazenda Cancela" são lugares. */
-internal fun givesUpAtAddress(text: String): Boolean {
-    val plain = plainAnswer(text)
-    return !PLACE_START.containsMatchIn(plain) && plain.split(' ').size <= MAX_GIVING_UP_WORDS && givesUp(text)
-}
+/**
+ * "Cancelar", "não quero mais": a frase inteira desiste. "Perto da cancela" e "não posso descer, deixa na portaria" ensinam o caminho, e
+ * o entregador precisa delas.
+ */
+internal fun givesUpAtAddress(text: String): Boolean = plainAnswer(text).let { plain -> GIVES_UP_WHOLE.any { it.matches(plain) } }
 
 /** Desistência, correção do pedido ou pergunta: nada disso é a rua. Na dúvida, `false`, e vale como endereço. */
 internal fun isNotAnAddress(text: String, ctx: OrderTurnContext): Boolean {

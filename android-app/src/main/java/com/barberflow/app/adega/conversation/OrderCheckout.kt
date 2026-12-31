@@ -22,7 +22,7 @@ import java.util.UUID
 internal const val LOCATION_PLACEHOLDER: String = "Localização na conversa"
 
 /** Endereço que só se completa com a localização enviada na conversa; continua assim quando é reaproveitado noutro pedido. */
-private fun dependsOnLocationPin(address: String): Boolean =
+internal fun dependsOnLocationPin(address: String): Boolean =
     address == LOCATION_PLACEHOLDER || address.startsWith("$LOCATION_PLACEHOLDER — ")
 
 /** Resultado da cotação oficial do carrinho via [OrderRules.quote]. */
@@ -226,8 +226,7 @@ internal object OrderCheckout {
     private fun minOrderNotMetDecision(
         state: OrderConversationState,
         cart: List<CartLine>,
-        subtotalCents: Long,
-        minOrderCents: Long,
+        missingCents: Long,
         ctx: OrderTurnContext,
     ): OrderDecision.Reply {
         val catPage = cartCategoryPage(state, ctx, page = 0, cart = cart)
@@ -243,8 +242,8 @@ internal object OrderCheckout {
                 softErrorCount = 0,
             ),
             reply = OrderReply.MinOrderNotMet(
-                minOrderCents = minOrderCents,
-                missingCents = (minOrderCents - subtotalCents).coerceAtLeast(0L),
+                minOrderCents = ctx.settings.minOrderCents,
+                missingCents = missingCents,
                 cart = cart,
                 categoriesFrom4 = catPage.names,
                 hasMore = catPage.hasMore,
@@ -419,9 +418,8 @@ internal object OrderCheckout {
         if (!Cents.isValid(subtotal)) {
             return handoffHuman(cleanBase, ctx)
         }
-        val minOrder = ctx.settings.minOrderCents
         val saved = savedAddressAndNeighborhood(ctx)
-        if (state.hasLocationPin || saved == null || (minOrder > 0L && subtotal < minOrder)) {
+        if (state.hasLocationPin || saved == null || missingForMinimum(rebuilt, ctx) > 0L) {
             return openCart(
                 state = cleanBase,
                 cart = rebuilt,
@@ -1178,9 +1176,10 @@ internal object OrderCheckout {
                     // "Dinheiro, troco pra 150": a resposta do troco veio junto.
                     written?.change?.let { change ->
                         val amount = (change as? CashAnswer.Amount)?.cents
-                        if (amount != null && amount <= totalCents) return changeTooLowDecision(state, amount, totalCents, ctx)
+                        if (amount != null && amount < totalCents) return changeTooLowDecision(state, amount, totalCents, ctx)
                         return openReview(
-                            state.copy(paymentMethod = PaymentMethod.CASH, cashChangeForCents = amount, reviewedTotalCents = null, softErrorCount = 0),
+                            // O valor certinho é sem troco.
+                            state.copy(paymentMethod = PaymentMethod.CASH, cashChangeForCents = amount.takeIf { it != totalCents }, reviewedTotalCents = null, softErrorCount = 0),
                             ctx,
                             newOrderKey,
                         )
@@ -1238,7 +1237,7 @@ internal object OrderCheckout {
                 )
 
             is CashAnswer.Amount -> {
-                if (answer.cents <= totalCents) {
+                if (answer.cents < totalCents || totalCents >= Cents.MAX) {
                     if (totalCents >= Cents.MAX) {
                         return handoffHuman(state, ctx)
                     }
@@ -1280,7 +1279,8 @@ internal object OrderCheckout {
                     openReview(
                         state.copy(
                             paymentMethod = PaymentMethod.CASH,
-                            cashChangeForCents = answer.cents,
+                            // O valor certinho é sem troco.
+                            cashChangeForCents = answer.cents.takeIf { it != totalCents },
                             reviewedTotalCents = null,
                             softErrorCount = 0,
                         ),
@@ -1334,13 +1334,12 @@ internal object OrderCheckout {
                 ctx,
             ).copy(menuRebuilt = true)
         }
-        val minOrder = ctx.settings.minOrderCents
-        if (minOrder > 0L && quote.subtotalCents < minOrder) {
+        val missing = OrderRules.missingForMinimum(quote.subtotalCents, quote.depositTotalCents, ctx.settings.minOrderCents)
+        if (missing > 0L) {
             return minOrderNotMetDecision(
                 state = state.copy(cart = refreshedCart, priceUpdatePending = priceUpdatePending),
                 cart = refreshedCart,
-                subtotalCents = quote.subtotalCents,
-                minOrderCents = minOrder,
+                missingCents = missing,
                 ctx = ctx,
             ).asRebuiltMenu()
         }
@@ -1499,13 +1498,12 @@ internal object OrderCheckout {
                 ctx,
             ).copy(menuRebuilt = true)
         }
-        val minOrder = ctx.settings.minOrderCents
-        if (minOrder > 0L && quote.subtotalCents < minOrder) {
+        val missing = OrderRules.missingForMinimum(quote.subtotalCents, quote.depositTotalCents, ctx.settings.minOrderCents)
+        if (missing > 0L) {
             return minOrderNotMetDecision(
                 state = state.copy(cart = refreshedCart, priceUpdatePending = priceUpdatePending),
                 cart = refreshedCart,
-                subtotalCents = quote.subtotalCents,
-                minOrderCents = minOrder,
+                missingCents = missing,
                 ctx = ctx,
             ).asRebuiltMenu()
         }
@@ -2078,13 +2076,12 @@ internal object OrderCheckout {
         }
         val refreshedCart = quoted.refreshedCart
         val quote = quoted.quote
-        val minOrder = ctx.settings.minOrderCents
-        if (minOrder > 0L && quote.subtotalCents < minOrder) {
+        val missing = OrderRules.missingForMinimum(quote.subtotalCents, quote.depositTotalCents, ctx.settings.minOrderCents)
+        if (missing > 0L) {
             return minOrderNotMetDecision(
                 state = state.copy(cart = refreshedCart),
                 cart = refreshedCart,
-                subtotalCents = quote.subtotalCents,
-                minOrderCents = minOrder,
+                missingCents = missing,
                 ctx = ctx,
             ).asRebuiltMenu()
         }

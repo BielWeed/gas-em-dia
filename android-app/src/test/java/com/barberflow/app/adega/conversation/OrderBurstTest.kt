@@ -39,8 +39,7 @@ class OrderBurstTest {
     private class NamesFromRoom(private val db: AppDatabase, private val revenda: InMemoryAdega) : CustomerRepository by revenda {
         override suspend fun profile(clientId: String): CustomerProfile? {
             val client = db.dao().client(clientId) ?: return null
-            return (revenda.profile(clientId) ?: CustomerProfile(clientId = clientId, name = client.name))
-                .copy(name = client.name, nameConfirmed = client.nameConfirmed)
+            return revenda.profile(clientId)?.copy(name = client.name, nameConfirmed = client.nameConfirmed)
         }
     }
 
@@ -99,7 +98,7 @@ class OrderBurstTest {
         say("e uma água")
         assertEquals(listOf("1 Gás P13 null", "1 Água 20 L null"), items())
         val reply = queued().single().body
-        assertTrue(reply, reply.contains("Coloquei no pedido: *1 Água 20 L*") && reply.contains("Você tem o *botijão vazio*"))
+        assertTrue(reply, reply.contains("Ficou no pedido: *1 Água 20 L*") && reply.contains("Você tem o *botijão vazio*"))
     }
 
     @Test
@@ -166,13 +165,33 @@ class OrderBurstTest {
     }
 
     @Test
+    fun `cancelar logo depois do cumprimento responde do pedido feito`() = runBlocking<Unit> {
+        seed("João", confirmed = true)
+        for (step in listOf("um gás", "tenho", "centro", "Rua B, 45", "pix", "1")) sayAndRead(step)
+        assertEquals(OrderStep.COMPLETE, state().step)
+        say("boa tarde")
+        val reply = say("quero cancelar").reply.orEmpty()
+        assertTrue(reply, reply.contains("*#41*") && reply.contains("continua valendo"))
+    }
+
+    @Test
+    fun `agua escrita antes da pergunta do bairro entra no pedido`() = runBlocking<Unit> {
+        seed("João", confirmed = true)
+        sayAndRead("um gás")
+        say("tenho")
+        say("e uma água")
+        assertEquals(listOf("1 Gás P13 true", "1 Água 20 L null"), items())
+    }
+
+    @Test
     fun `complemento logo depois da rua continua no endereco`() = runBlocking<Unit> {
         seed("João", confirmed = true)
         for (step in listOf("quero um gás", "tenho", "centro")) sayAndRead(step)
         say("Rua B, 45")
         say("portão azul")
         say("casa 2, perto da padaria")
-        assertEquals("Rua B, 45, portão azul, casa 2, perto da padaria", state().address)
+        say("não posso descer, deixa na portaria")
+        assertEquals("Rua B, 45, portão azul, casa 2, perto da padaria, não posso descer, deixa na portaria", state().address)
         assertFalse(queued().isEmpty())
     }
 }

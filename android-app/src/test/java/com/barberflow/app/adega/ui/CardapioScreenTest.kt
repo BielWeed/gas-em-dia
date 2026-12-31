@@ -505,6 +505,55 @@ class CardapioScreenTest : ShellHarness() {
     }
 
     @Test
+    fun `the plus button adds to what is left after a sale with the sheet open`() {
+        val repo = RoomCatalogRepository(db)
+        seedCountedProduct(repo)
+
+        val activity = launchCardapio()
+        activity.awaitEnabled("Heineken 350 ml")
+        activity.click("Heineken 350 ml")
+        activity.shows("Editar produto", "Quantos cheios?")
+        assertEquals(1, runBlocking { db.catalog().decrementStock("v1", 2) })
+
+        activity.click("+")
+        assertEquals("6", activity.editableTextByContentDescription("Quantos cheios ainda tem"))
+        activity.setText("Preço", "7,00")
+        activity.click("Salvar produto")
+
+        val snap = awaitDb({ repo.snapshot() }, { it.variant("v1")?.naturalPriceCents == 700L })
+        assertEquals(4, snap.variant("v1")!!.stockCount)
+    }
+
+    @Test
+    fun `buttons after a typed count are still a recount`() {
+        val repo = RoomCatalogRepository(db)
+        seedCountedProduct(repo)
+
+        val activity = launchCardapio()
+        activity.awaitEnabled("Heineken 350 ml")
+        activity.click("Heineken 350 ml")
+        activity.shows("Editar produto", "Quantos cheios?")
+        assertEquals(1, runBlocking { db.catalog().decrementStock("v1", 2) })
+
+        activity.setTextByContentDescription("Quantos cheios ainda tem", "10")
+        activity.click("+")
+        activity.click("Salvar produto")
+
+        val snap = awaitDb({ repo.snapshot() }, { it.variant("v1")?.stockCount == 11 })
+        assertEquals(11, snap.variant("v1")!!.stockCount)
+    }
+
+    @Test
+    fun `turning on a product with the count at zero does not say it is back on sale`() {
+        val gas = Product("p1", "c", "Gás P13")
+        fun variant(count: Int?) = ProductVariant("v1", "p1", "Unidade", naturalPriceCents = 12_000L, coldPriceCents = null, stockCount = count)
+        assertEquals("A contagem de Gás P13 está em 0. Toque no produto e informe quantos chegaram.", backOnSaleMessage(gas, listOf(variant(0))))
+        assertEquals("Gás P13 voltou para a venda.", backOnSaleMessage(gas, listOf(variant(1))))
+        assertEquals("Gás P13 voltou para a venda.", backOnSaleMessage(gas, listOf(variant(null))))
+        assertEquals("Gás P13 voltou para a venda.", backOnSaleMessage(gas, listOf(variant(0), variant(3).copy(id = "v2"))))
+    }
+
+    @Test
     fun `saving a count the owner typed wins over what the robot sold`() {
         val repo = RoomCatalogRepository(db)
         seedCountedProduct(repo)

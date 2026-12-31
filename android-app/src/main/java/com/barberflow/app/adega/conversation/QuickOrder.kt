@@ -33,7 +33,7 @@ private val POLITE = setOf(
     "ta", "pedir", "pedido", "fazer", "comprar", "entrega", "entregar", "entregam", "entregue", "x", "unidade", "unidades", "cheio", "cheios", "cheia",
     "bom", "boa", "dia", "tarde", "noite", "oi", "ola", "opa", "moco", "moca", "amigo", "amiga", "chefe", "cozinha", "acabou", "acabo", "faltou", "urgente",
     "rapido", "logo", "ja", "como", "jeito", "possivel", "e", "sim", "com", "completo", "casco", "vasilhame", "novo", "nova", "gostava", "um pouco", "la", "vou", "querer", "pedindo", "consegue",
-    "conseguem", "pode", "podem", "poderia", "senhor", "senhora", "gentileza", "se", "que", "mandando", "isso", "obrigado", "obrigada", "obg", "valeu",
+    "conseguem", "pode", "podem", "poderia", "senhor", "senhora", "gentileza", "tambem", "se", "que", "mandando", "isso", "obrigado", "obrigada", "obg", "valeu",
 )
 private val ASKS_PRICE = setOf("quanto", "qual", "preco", "precos", "valor", "valores", "custa", "custando", "sai", "saindo", "fica", "ficando", "esta", "cobra", "cobram", "e", "quanta")
 private val PRICE_MARK = setOf("quanto", "preco", "precos", "valor", "valores", "custa")
@@ -290,8 +290,10 @@ private fun quickItems(
     val inCart = items.filter { item -> base.cart.any { it.productId == item.offer.product.id } }
     val only = items.singleOrNull()
     // Sem quantidade, pergunta de preço, ou item que já está no pedido (mensagem reenviada não soma de novo): só pergunta quantos.
-    if (only != null && (only.quantity == null || price || inCart.isNotEmpty())) {
-        if (inCart.isNotEmpty() && !price && !more) return askTotal(base, only.offer, ctx)
+    // "Mais um gás" já diz quantos somar.
+    val addsMore = more && only?.quantity != null && !price
+    if (only != null && !addsMore && (only.quantity == null || price || inCart.isNotEmpty())) {
+        if (inCart.isNotEmpty() && !price) return askTotal(base, only.offer, ctx)
         val asked = openQuantityForOffer(base, ctx, only.offer)
         val question = asked.reply
         return when {
@@ -300,7 +302,7 @@ private fun quickItems(
             else -> asked.greetingIf(fromStart, ctx)
         }
     }
-    if (price || inCart.isNotEmpty()) return null
+    if (price || (inCart.isNotEmpty() && !addsMore)) return null
     return addItems(base, items, fromStart, ctx, add)
 }
 

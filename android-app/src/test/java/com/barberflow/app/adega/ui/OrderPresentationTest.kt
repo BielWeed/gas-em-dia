@@ -1,5 +1,7 @@
 package com.barberflow.app.adega.ui
 
+import com.barberflow.app.adega.domain.CITY_NEIGHBORHOOD_ID
+import com.barberflow.app.adega.domain.CITY_NEIGHBORHOOD_NAME
 import com.barberflow.app.adega.domain.CashierDay
 import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderItem
@@ -155,6 +157,23 @@ class OrderPresentationTest {
             cancelledAt = cancelledAt,
         )
         return OrderWithItems(order, listOf(item))
+    }
+
+    @Test
+    fun `the map button only searches a real address`() {
+        val base = pngOrder24()
+        fun query(change: (Order) -> Order) =
+            orderSheetModel(base.copy(order = change(base.order)), base.order.createdAt, zone).mapQuery
+        assertEquals("Rua das Flores, 120, Jardim América", query { it })
+        // Só o ponto do WhatsApp: não há rua para procurar, nem quando o endereço salvo é repetido sem o ponto.
+        assertNull(query { it.copy(deliveryAddress = "Localização na conversa — Casa 48, portão azul", hasLocationPin = true) })
+        assertNull(query { it.copy(deliveryAddress = "Localização na conversa") })
+        // Rua digitada e ponto depois: a rua serve.
+        assertEquals("Rua das Flores, 120, Jardim América", query { it.copy(hasLocationPin = true) })
+        val city = query {
+            it.copy(neighborhoodId = CITY_NEIGHBORHOOD_ID, neighborhoodName = CITY_NEIGHBORHOOD_NAME, deliveryAddress = "Rua das Flores, 45, Santa Mônica")
+        }
+        assertEquals("Rua das Flores, 45, Santa Mônica", city)
     }
 
     @Test

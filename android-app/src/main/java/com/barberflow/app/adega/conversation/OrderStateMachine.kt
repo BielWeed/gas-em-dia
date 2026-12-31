@@ -16,6 +16,7 @@ import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.OrderDraft
 import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PICKUP_ADDRESS
+import com.barberflow.app.adega.domain.OrderRules
 import com.barberflow.app.adega.domain.PLAIN_VARIANT_LABEL
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Product
@@ -370,6 +371,8 @@ class OrderStateMachine(
     /** Tirado o cumprimento, a mensagem pede um produto do cardápio? */
     internal fun requestsAProduct(text: String, ctx: OrderTurnContext): Boolean {
         val talk = splitSmallTalk(text, registeredNames(ctx))
+        // "Boa tarde" e logo "quero cancelar": o pedido feito continua valendo, e ele precisa saber.
+        if (!ctx.sellsAlcohol && ctx.openOrders.isNotEmpty() && talksOfCanceling(text)) return true
         return !talk.isAll() && !onlyTalksOfLeak(text) && asksForAProduct(withoutGreeting(OrderInput(text), talk).text, ctx)
     }
 
@@ -382,6 +385,7 @@ class OrderStateMachine(
         val first = state.firstRequest
         val corrects = !ctx.sellsAlcohol && first != null && correctedNumber(text) != null
         if (!corrects && !isRequest(text, ctx)) return null
+        if (first == null && continuesSomething(text)) return null
         return (if (first == null) text else mergedRequest(first, text, MAX_REQUEST_LENGTH, ctx))?.take(MAX_REQUEST_LENGTH)
     }
 
@@ -2790,6 +2794,10 @@ private fun cartOrBottleQuestion(
     return OrderCheckout.askBottleReturn(next.copy(afterBottle = after), ctx)
 }
 
+/** Quanto falta neste carrinho para o pedido mínimo, com a mesma conta da gravação. */
+internal fun missingForMinimum(cart: List<CartLine>, ctx: OrderTurnContext): Long =
+    OrderRules.missingForMinimum(cart.sumOf { it.lineTotalCents }, cart.sumOf { it.depositLineCents }, ctx.settings.minOrderCents)
+
 /** "Só isso": confere o carrinho com o cardápio de agora e o pedido mínimo antes de ir ao endereço. */
 internal fun finishCart(state: OrderConversationState, ctx: OrderTurnContext): OrderDecision.Reply {
     if (state.cart.isEmpty()) {
@@ -2826,8 +2834,15 @@ internal fun finishCart(state: OrderConversationState, ctx: OrderTurnContext): O
     if (!Cents.isValid(subtotal)) {
         return handoffHuman(state, ctx)
     }
-    val minOrder = ctx.settings.minOrderCents
-    if (minOrder > 0L && subtotal < minOrder) {
+    val missing = missingForMinimum(refreshedCart, ctx)
+    if (missing > 0L && refreshedCart.any { it.needsBottleAnswer }) {
+        // Pedido repetido: se ele levar o vasilhame, pode passar do mínimo. Pergunta antes de barrar, e volta para cá.
+        return OrderCheckout.askBottleReturn(
+            state.copy(cart = refreshedCart, priceUpdatePending = priceUpdatePending, afterBottle = AfterBottle.EXPRESS, askingEmptyCount = false),
+            ctx,
+        )
+    }
+    if (missing > 0L) {
         val catPage = cartCategoryPage(state, ctx, page = 0, cart = refreshedCart)
         return OrderDecision.Reply(
             next = state.copy(
@@ -2842,8 +2857,8 @@ internal fun finishCart(state: OrderConversationState, ctx: OrderTurnContext): O
                 softErrorCount = 0,
             ),
             reply = OrderReply.MinOrderNotMet(
-                minOrderCents = minOrder,
-                missingCents = minOrder - subtotal,
+                minOrderCents = ctx.settings.minOrderCents,
+                missingCents = missing,
                 cart = refreshedCart,
                 categoriesFrom4 = catPage.names,
                 hasMore = catPage.hasMore,
@@ -2880,8 +2895,8 @@ internal fun openCart(
         return handoffHuman(state, ctx)
     }
     val catPage = cartCategoryPage(state, ctx, page = page, cart = refreshedCart)
-    val minOrder = ctx.settings.minOrderCents
-    val missing = if (minOrder > 0L && subtotal < minOrder) minOrder - subtotal else 0L
+    // Sem saber do vazio, ainda não dá para dizer quanto falta.
+    val missing = if (refreshedCart.any { it.needsBottleAnswer }) 0L else missingForMinimum(refreshedCart, ctx)
     return OrderDecision.Reply(
         next = state.copy(
             step = OrderStep.CART,
@@ -2906,7 +2921,7 @@ internal fun openCart(
             feedback = feedback,
             cart = refreshedCart,
             minOrderMissingCents = missing,
-            minOrderCents = minOrder,
+            minOrderCents = ctx.settings.minOrderCents,
             categoriesFrom4 = catPage.names,
             removedItems = removedItems,
             variant = variant,

@@ -243,11 +243,10 @@ class OrderCheckoutTest {
             dLow.reply,
         )
 
-        // Valor exatamente igual ao total também é rejeitado sem contar erro na 1ª vez
+        // Valor exatamente igual ao total: paga certinho, sem troco
         val dEqual = machine.handle(inChange, OrderInput("91,90"), ctx) as OrderDecision.Reply
-        assertEquals(OrderStep.CHANGE, dEqual.next.step)
-        assertEquals(0, dEqual.next.invalidCount)
-        assertFalse(dEqual.unrecognizedInput)
+        assertEquals(OrderStep.REVIEW, dEqual.next.step)
+        assertNull(dEqual.next.cashChangeForCents)
 
         // Sugestões de nota para faixas diferentes
         assertEquals(2_000L, OrderCheckout.suggestBillCents(1_500L))
@@ -1543,7 +1542,8 @@ class OrderCheckoutTest {
         val partialReply = partialLitrao.reply as OrderReply.CartSummary
         assertEquals(CartVariant.NORMAL, partialReply.variant)
         assertEquals("Ajustamos as quantidades ao estoque de agora", partialReply.feedback)
-        assertEquals(820L, partialReply.minOrderMissingCents)
+        // Falta perguntar do vazio: ainda não dá para dizer quanto falta para o mínimo.
+        assertEquals(0L, partialReply.minOrderMissingCents)
 
         // Duas temperaturas da mesma embalagem com saldo 3: 2x gelada + 2x natural vira 2x gelada + 1x natural.
         val twoTempsOrder = OrderWithItems(

@@ -553,6 +553,37 @@ class StockOrderStoreTest {
     }
 
     @Test
+    fun `the plus and minus buttons adjust what is stored now without restamping`() = runBlocking {
+        val tSet = clock
+        assertTrue(catalogRepo.saveVariant(fardo.copy(stockCount = 5)))
+        val sheetRead = requireNotNull(catalogRepo.snapshot().variant(fardo.id))
+        val sold = (
+            orderStore.createOrder(
+                draft("ord-sheet-step", listOf(fardoCold(2)), expectedTotalCents = 13_680L),
+                now = tSet + 1_000L,
+            ) as CreateOrderResult.Created
+            ).order.order
+
+        // A folha leu 5, o robô vendeu 2 e a dona tocou "+" uma vez: 3 + 1.
+        clock = tSet + 60_000L
+        assertTrue(catalogRepo.saveVariantAdjustingStock(sheetRead.copy(stockCount = 6), stockCountSeen = 5))
+        val adjusted = requireNotNull(catalogRepo.snapshot().variant(fardo.id))
+        assertEquals(4, adjusted.stockCount)
+        assertEquals(tSet, adjusted.stockSetAt)
+
+        // Não foi recontagem: cancelar o pedido de antes ainda devolve as 2.
+        assertTrue(orderStore.moveStatus(sold.id, OrderStatus.CANCELLED, tSet + 70_000L) is StatusChangeResult.Moved)
+        assertEquals(6, catalogRepo.snapshot().variant(fardo.id)?.stockCount)
+
+        // Tirar mais do que resta para no zero, e o teto também vale.
+        assertTrue(catalogRepo.saveVariantAdjustingStock(sheetRead.copy(stockCount = 0), stockCountSeen = 50))
+        assertEquals(0, catalogRepo.snapshot().variant(fardo.id)?.stockCount)
+        assertTrue(catalogRepo.saveVariantAdjustingStock(sheetRead.copy(stockCount = ProductVariant.MAX_STOCK_COUNT), stockCountSeen = 0))
+        assertTrue(catalogRepo.saveVariantAdjustingStock(sheetRead.copy(stockCount = 6), stockCountSeen = 5))
+        assertEquals(ProductVariant.MAX_STOCK_COUNT, catalogRepo.snapshot().variant(fardo.id)?.stockCount)
+    }
+
+    @Test
     fun `saving the sheet with a count the owner changed wins over the sale and restamps`() = runBlocking {
         val tSet = clock
         assertTrue(catalogRepo.saveVariant(fardo.copy(stockCount = 5)))

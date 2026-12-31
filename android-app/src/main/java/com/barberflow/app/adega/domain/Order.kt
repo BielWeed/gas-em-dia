@@ -190,6 +190,7 @@ sealed interface OrderRejection {
     data object AlcoholCutoff : OrderRejection
     data object DepositAnswerMissing : OrderRejection
     data object AmountOverflow : OrderRejection
+    /** [subtotalCents] = o que conta para o mínimo ([OrderRules.countsForMinimum]). */
     data class BelowMinimum(val subtotalCents: Long, val minimumCents: Long) : OrderRejection
     data class PaymentNotAccepted(val method: PaymentMethod) : OrderRejection
     /** Loja com "número novo paga Pix antes" ligado e cliente novo escolheu outra forma. */

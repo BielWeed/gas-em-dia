@@ -1,5 +1,7 @@
 package com.barberflow.app.adega.ui
 
+import com.barberflow.app.adega.conversation.dependsOnLocationPin
+import com.barberflow.app.adega.domain.CITY_NEIGHBORHOOD_ID
 import com.barberflow.app.adega.domain.CashierDay
 import com.barberflow.app.adega.domain.Cents
 import com.barberflow.app.adega.domain.GoodsKind
@@ -313,10 +315,11 @@ internal fun orderSheetModel(order: OrderWithItems, nowEpochMs: Long, zone: Zone
         if (addressDetails.isNotEmpty()) add(addressDetails)
         if (o.hasLocationPin && !o.isPickup) add("Localização na conversa")
     }.joinToString("\n")
-    val mapQuery = if (o.isPickup) {
+    // Só a localização do WhatsApp não é rua que se procure, e "Outro bairro" não é bairro.
+    val mapQuery = if (o.isPickup || dependsOnLocationPin(street)) {
         null
     } else {
-        listOf(street, hood).filter { it.isNotEmpty() }.joinToString(", ").takeIf { it.isNotEmpty() }
+        listOf(street, hood.takeIf { o.neighborhoodId != CITY_NEIGHBORHOOD_ID }.orEmpty()).filter { it.isNotEmpty() }.joinToString(", ").takeIf { it.isNotEmpty() }
     }
 
     val (paymentTitle, paymentSubtitle) = when (o.paymentMethod) {

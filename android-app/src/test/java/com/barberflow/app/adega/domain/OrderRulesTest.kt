@@ -620,7 +620,7 @@ class OrderRulesTest {
     }
 
     @Test
-    fun `rejects order below minimum ignoring deposit and delivery fee`() {
+    fun `the minimum counts the container and ignores the delivery fee`() {
         assertEquals(
             PricingOutcome.Rejected(OrderRejection.BelowMinimum(subtotalCents = 1200L, minimumCents = 3000L)),
             OrderRules.price(
@@ -630,9 +630,22 @@ class OrderRulesTest {
             ),
         )
 
-        // 2 litrões: subtotal 2180 + casco 1000 + taxa 700 = 3880, mas subtotal continua < 3000.
+        // 2 litrões trazendo o casco: subtotal 2180 + taxa 700 = 2880; o mínimo olha só os 2180.
         assertEquals(
             PricingOutcome.Rejected(OrderRejection.BelowMinimum(subtotalCents = 2180L, minimumCents = 3000L)),
+            OrderRules.price(
+                baseInput(
+                    draft = baseDraft(
+                        items = listOf(litraoColdItem),
+                        customerBringsDeposit = true,
+                        expectedTotalCents = 2880L,
+                    ),
+                ),
+            ),
+        )
+
+        // Levando o casco: 2180 + 1000 = 3180 passa do mínimo de 3000.
+        assertTrue(
             OrderRules.price(
                 baseInput(
                     draft = baseDraft(
@@ -641,7 +654,7 @@ class OrderRulesTest {
                         expectedTotalCents = 3880L,
                     ),
                 ),
-            ),
+            ) is PricingOutcome.Priced,
         )
     }
 

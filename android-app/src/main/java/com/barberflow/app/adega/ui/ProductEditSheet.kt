@@ -359,7 +359,12 @@ private fun validateGasProductForm(
  * (null = desligada ou alterada manualmente).
  */
 private suspend fun RoomCatalogRepository.saveVariantSeeing(variant: ProductVariant, stockCountSeen: Int?): Boolean =
-    saveVariant(variant, stockCountSeen = stockCountSeen)
+    if (stockCountSeen != null && variant.stockCount != stockCountSeen) {
+        // Digitar apaga o "lido": número diferente com ele presente veio só dos botões + e −.
+        saveVariantAdjustingStock(variant, stockCountSeen)
+    } else {
+        saveVariant(variant, stockCountSeen = stockCountSeen)
+    }
 
 @Suppress("UNUSED_PARAMETER")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -781,6 +786,13 @@ internal fun ProductEditSheet(
                         stockCountError = null
                         sheetError = null
                     },
+                    onCountStep = { text ->
+                        if (isBusyNow()) return@VariantStockSection
+                        // Os botões mantêm o que a folha leu: ao salvar, a diferença entra no que estiver gravado na hora.
+                        stockCountText = text
+                        stockCountError = null
+                        sheetError = null
+                    },
                 )
             }
 
@@ -1094,6 +1106,7 @@ internal fun VariantStockSection(
     enabled: Boolean,
     onTrackStockChange: (Boolean) -> Unit,
     onCountTextChange: (String) -> Unit,
+    onCountStep: (String) -> Unit = onCountTextChange,
     title: String = "Contar os cheios",
     subtitle: String = "No zero, o robô para de vender",
     helpText: String = STOCK_HELP_TEXT,
@@ -1139,6 +1152,7 @@ internal fun VariantStockSection(
                 enabled = enabled,
                 helpText = helpText,
                 onValueChange = onCountTextChange,
+                onStep = onCountStep,
             )
         }
     }
@@ -1152,6 +1166,7 @@ private fun VariantStockCounterSection(
     enabled: Boolean,
     helpText: String,
     onValueChange: (String) -> Unit,
+    onStep: (String) -> Unit,
 ) {
     val trimmed = stockCountText.trim()
     val parsedCurrent = parseStockCountInput(stockCountText)
@@ -1199,7 +1214,7 @@ private fun VariantStockCounterSection(
             modifier = buttonModifier,
             onClick = {
                 val next = ((parsedCurrent ?: 0) - 1).coerceAtLeast(0)
-                onValueChange(next.toString())
+                onStep(next.toString())
             },
         )
     }
@@ -1211,7 +1226,7 @@ private fun VariantStockCounterSection(
             modifier = buttonModifier,
             onClick = {
                 val next = ((parsedCurrent ?: 0) + 1).coerceAtMost(ProductVariant.MAX_STOCK_COUNT)
-                onValueChange(next.toString())
+                onStep(next.toString())
             },
         )
     }

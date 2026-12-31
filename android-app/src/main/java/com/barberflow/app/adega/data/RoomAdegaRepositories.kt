@@ -97,11 +97,23 @@ class RoomCatalogRepository(
         save(variant, stockCountSeenKnown = true, stockCountSeen = stockCountSeen)
 
     /**
+     * Para os botões + e − da folha: a diferença entre o número enviado e o que a folha leu ([stockCountSeen]) soma ou tira do que
+     * está gravado AGORA. Não é recontagem: o `stockSetAt` fica, e cancelar um pedido de antes ainda devolve as unidades dele.
+     */
+    suspend fun saveVariantAdjustingStock(variant: ProductVariant, stockCountSeen: Int): Boolean =
+        save(variant, stockCountSeenKnown = true, stockCountSeen = stockCountSeen, adjusting = true)
+
+    /**
      * "Estoque acabando": `stockSetAt` só anda quando a dona mudou a contagem. Desligar (`null`) zera os dois. Se a
      * contagem enviada é a que quem editou LEU (`stockCountSeen`), o gravado agora vence (ver [CatalogRepository]).
      * Sem `stockCountSeen`, "o que ele leu" é o que está gravado: diferente do gravado = a dona digitou.
      */
-    private suspend fun save(variant: ProductVariant, stockCountSeenKnown: Boolean, stockCountSeen: Int?): Boolean =
+    private suspend fun save(
+        variant: ProductVariant,
+        stockCountSeenKnown: Boolean,
+        stockCountSeen: Int?,
+        adjusting: Boolean = false,
+    ): Boolean =
         db.withTransaction {
             val dao = db.catalog()
             if (dao.product(variant.productId) == null) return@withTransaction false
@@ -112,6 +124,8 @@ class RoomCatalogRepository(
             val (count, setAt) = when {
                 sent == null -> null to null
                 kept != null && sent == seen -> kept to (existing?.stockSetAt ?: now().coerceAtLeast(0L))
+                adjusting && kept != null && seen != null ->
+                    (kept + sent - seen).coerceIn(0, ProductVariant.MAX_STOCK_COUNT) to (existing?.stockSetAt ?: now().coerceAtLeast(0L))
                 else -> sent to now().coerceAtLeast(0L)
             }
             dao.upsertVariant(variant.toEntity().copy(stockCount = count, stockSetAt = setAt))

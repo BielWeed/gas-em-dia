@@ -127,12 +127,9 @@ internal object OrderMessages {
         }
 
         val returning = returningContainersSummary(order.items)
-        val eta = o.estimatedDeliveryLabel.trim()
 
+        // Sem o prazo: ele conta do pedido, e repetido aqui parece que a espera recomeçou.
         val details = buildList {
-            if (!o.isPickup && eta.isNotEmpty()) {
-                add("${if (withEmojis) "🕒 " else ""}*Previsão de entrega:* $eta")
-            }
             when (o.paymentMethod) {
                 PaymentMethod.PIX -> {
                     add("${if (withEmojis) "💰 " else ""}*Total:* ${AdegaMoney.format(o.totalCents)} (Pix)")

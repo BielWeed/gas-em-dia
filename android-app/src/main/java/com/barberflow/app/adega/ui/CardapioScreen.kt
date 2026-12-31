@@ -307,6 +307,16 @@ internal fun productStockBadges(
     }
 }
 
+/** Ligar a chave não muda a contagem: com ela em zero o robô segue sem vender, e a mensagem não pode dizer o contrário. */
+internal fun backOnSaleMessage(product: Product, variants: List<ProductVariant>): String {
+    val active = variants.filter { it.productId == product.id && it.active }
+    return if (active.isNotEmpty() && active.all { it.isSoldOut }) {
+        "A contagem de ${product.name} está em 0. Toque no produto e informe quantos chegaram."
+    } else {
+        "${product.name} voltou para a venda."
+    }
+}
+
 /**
  * Não sobrou nada deste produto para vender: desligado inteiro, ou todas as embalagens ativas em falta ou esgotadas.
  * Falta parcial (só a gelada, ou uma embalagem de duas) não conta: o robô ainda vende o produto.
@@ -576,7 +586,7 @@ internal fun CardapioScreen(db: AppDatabase, host: ScreenHost) {
                                             val ok = finishDespiteRotation { repo.setProductInStock(product.id, newInStock) }
                                             if (!ok) throw FeedbackNotice("Produto não encontrado.")
                                             if (newInStock) {
-                                                "${product.name} voltou para a venda."
+                                                backOnSaleMessage(product, repo.snapshot().variants)
                                             } else {
                                                 "${product.name} marcado como acabou."
                                             }

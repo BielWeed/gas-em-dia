@@ -46,7 +46,73 @@ class OrderHuntFixesTest {
         assertEquals("quer pagar a água, não o vazio", listOf("1 Gás P13 null"), known("um gás", "quanto tá a água?").items)
     }
 
+    @Test
+    fun `falar da troca ou do vasilhame nunca muda quantos ele pediu`() {
+        for ((order, answers) in listOf(
+            "3 p13" to listOf(
+                "vou trocar 2 botijões", "são 2 botijões", "na verdade são 2 botijões", "quero trocar 2 botijões", "eu quero trocar só 2 botijões",
+                "quero 2 botijões na troca", "quero 2 com o botijão", "quero 1 botijão novo", "quero 1 gás completo", "quero 2 gás", "são 2 gás", "1 galão",
+            ),
+            "2 gás" to listOf("vou trocar 1 botijão", "quero 1 gás na troca", "quero 1 botijão novo", "quero comprar 1 botijão", "me vende 1 botijão", "quero 1 gás"),
+            "3 águas" to listOf("são 2 galões", "quero trocar 2 galões"),
+        )) for (answer in answers) {
+            val p = known(order)
+            p.say(answer)
+            assertEquals("$order / $answer", 3.takeIf { order != "2 gás" } ?: 2, p.state.cart.sumOf { it.quantity })
+            assertEquals("$order / $answer", 1, p.state.cart.map { it.productName }.distinct().size)
+        }
+    }
+
+    @Test
+    fun `dizer outro tamanho troca o botijao em vez de somar`() {
+        for (text in listOf("p45", "o p45", "é o p45", "45kg", "quero um p45")) {
+            val seen = known("um gás")
+            val reply = seen.say(text)
+            assertEquals(text, listOf("Gás P45"), seen.state.cart.map { it.productName })
+            assertEquals(text, 1, seen.state.cart.sumOf { it.quantity })
+            assertTrue("$text: $reply", reply.contains("Gás P45"))
+            val unseen = known("um gás").apply { burst(text) }
+            assertEquals("antes da resposta: $text", listOf("Gás P45"), unseen.state.cart.map { it.productName })
+        }
+        assertEquals(listOf("Gás P45"), known("gás", "quero um p45").state.cart.map { it.productName })
+        assertEquals(listOf("Gás P45"), GasPhone().apply { all("me vê um gás", "p45", "João") }.state.cart.map { it.productName })
+        for (text in listOf("e um p45", "mais um p45", "um p45 também")) {
+            assertEquals(text, setOf("Gás P13", "Gás P45"), known("um gás", text).state.cart.map { it.productName }.toSet())
+        }
+    }
+
     // ---------- 2. o segundo balão, antes da resposta sair ----------
+
+    @Test
+    fun `segundo balao curto ou repetindo tudo tambem corrige`() {
+        for (text in listOf("quero 2", "quero dois", "manda 2", "dois", "melhor dois")) {
+            assertEquals(text, listOf("2 Gás P13 null"), known("um gás").apply { burst(text) }.items)
+        }
+        for (text in listOf("2 gás e uma água", "são 2 gás e uma água")) {
+            assertEquals(text, listOf("2 Gás P13 null", "1 Água 20 L null"), known("um gás").apply { burst(text) }.items)
+        }
+        val two = known("um gás e uma água")
+        val shown = two.say("quero 2 gás")
+        assertEquals(2, two.quantityOf("Gás P13"))
+        assertTrue(shown, shown.contains("2x Gás P13"))
+        val both = known("um gás e uma água").apply { burst("2 gás e 2 águas") }
+        assertEquals(listOf(2, 2), listOf(both.quantityOf("Gás P13"), both.quantityOf("Água 20 L")))
+        for (text in listOf("2", "1", "um", "quero um")) assertEquals(text, 1, known("um gás").apply { burst(text) }.quantityOf("Gás P13"))
+        assertEquals("um = quantos vazios", 2, known("2 gás").apply { burst("um") }.quantityOf("Gás P13"))
+        val p = known("um gás", "tenho")
+        assertEquals(OrderStep.NEIGHBORHOOD, p.step)
+        p.burst("e uma água")
+        assertEquals(listOf("1 Gás P13 true", "1 Água 20 L null"), p.items)
+        p.say("tenho")
+        assertEquals(OrderStep.CART, p.step)
+    }
+
+    @Test
+    fun `sem entender o primeiro balao o segundo nao vira o pedido inteiro`() {
+        val p = GasPhone()
+        p.all("quero um gás e um registro novo", "e uma água", "João")
+        assertTrue(p.items.toString(), p.items.isEmpty())
+    }
 
     @Test
     fun `segundo balao antes da resposta soma no pedido`() {
@@ -96,8 +162,10 @@ class OrderHuntFixesTest {
 
     @Test
     fun `mais um gas continua somando`() {
-        val p = known("1", "1", "tenho", "mais um gás", "1")
-        assertEquals(2, p.quantityOf("Gás P13"))
+        val p = known("1", "1", "tenho", "mais um gás", "tenho os 2")
+        assertEquals(listOf("2 Gás P13 true"), p.items)
+        val total = known("1", "1", "tenho").say("mais gás")
+        assertTrue(total, total.contains("já tem *1*") && total.contains("ao todo"))
     }
 
     // ---------- 4. o que não é endereço ----------
@@ -106,7 +174,7 @@ class OrderHuntFixesTest {
 
     @Test
     fun `cancelar corrigir e perguntar nao viram endereco`() {
-        for (text in listOf("cancelar", "não quero mais", "na verdade são dois", "quero 2 gás", "quanto fica com a entrega?", "vocês aceitam pix?")) {
+        for (text in listOf("cancelar", "quero cancelar o pedido", "desisti", "não quero mais", "não vou querer mais", "deixa pra lá", "na verdade são dois", "quero 2 gás", "quanto fica com a entrega?", "vocês aceitam pix?")) {
             val p = atAddress()
             val reply = p.say(text)
             assertEquals(text, OrderStep.ADDRESS_TEXT, p.step)
@@ -122,6 +190,7 @@ class OrderHuntFixesTest {
         for (text in listOf(
             "Rua B, 45", "Rua da Cancela, 10", "perto da igreja matriz", "casa amarela ao lado do bar", "Av. Brasil 389, não tem campainha", "Fazenda Cancela",
             "Rua Vinte, 2, casa 3", "Rua do Gás, 20", "ap 13 bloco 2", "Rua das Flores, 120, sabe onde é?",
+            "perto da cancela", "ao lado da cancela do trem", "portão azul, não dá pra errar", "não posso descer, deixa na portaria",
         )) {
             val p = atAddress()
             p.say(text)

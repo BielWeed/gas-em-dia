@@ -386,7 +386,7 @@ private fun SheetSwitchRow(
     }
 }
 
-internal const val PICKUP_HAS_OWN_SWITCH = "Retirada não é bairro: feche esta tela e ligue a chave \"Retirada na loja\"."
+internal const val PICKUP_HAS_OWN_SWITCH = "Retirada não é bairro: feche esta tela e ligue a chave \"Retirar na loja\"."
 
 @Composable
 internal fun AdegaNeighborhoodsSheet(

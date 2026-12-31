@@ -830,9 +830,9 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
         val min = Brl.format(reply.minOrderCents)
         val missing = Brl.format(reply.missingCents)
         val header = if (withEmojis) {
-            "⚠️ O pedido mínimo para entrega é *$min*. Faltam *$missing* para fechar."
+            "⚠️ O pedido mínimo é *$min*. Faltam *$missing* para fechar."
         } else {
-            "*Pedido mínimo para entrega: $min.* Faltam *$missing* para fechar."
+            "*Pedido mínimo: $min.* Faltam *$missing* para fechar."
         }
         val cartBlock = joinBands("${prefix("🛒 ")}*Seu pedido:*", cartLines(reply.cart), cartTotalLine(reply.cart))
         return joinBlocks(header, cartBlock, options(reply))
@@ -899,7 +899,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
             ""
         }
         val voucherBlock = if (reply.paymentMethod == PaymentMethod.GAS_VOUCHER) {
-            joinBands(dueLine(reply.paymentMethod, reply.totalCents - reply.voucherCents), "${prefix("🎫 ")}$VOUCHER_DOCUMENTS")
+            joinBands(dueLine(reply.paymentMethod, reply.totalCents - reply.voucherCents), "${prefix("🎫 ")}${if (reply.isPickup) "Na retirada" else "Na entrega"}, $VOUCHER_DOCUMENTS")
         } else {
             ""
         }
@@ -997,7 +997,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
     )
 
     private fun enteredText(items: List<String>): String =
-        if (items.isEmpty()) "" else "${prefix("➕ ")}Coloquei no pedido: *${items.joinToString(", ") { safe(it) }}*."
+        if (items.isEmpty()) "" else "${prefix("➕ ")}Ficou no pedido: *${items.joinToString(", ") { safe(it) }}*."
 
     private fun sideNoteText(note: SideNote): String = when (note) {
         is SideNote.Price -> priceLines(note.offer)
@@ -1009,7 +1009,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
         is SideNote.Voucher -> if (note.accepted && note.firstOrderOnPix) {
             "${prefix("🎫 ")}O *primeiro pedido* é só no *Pix*. A partir do segundo, a gente aceita o vale Gás do Povo."
         } else if (note.accepted) {
-            "${prefix("🎫 ")}*Aceitamos!* O vale paga a troca de *1 Gás P13*.\n${prefix("🛵 ")}A taxa de entrega, se tiver, é à parte.\n\n$VOUCHER_DOCUMENTS"
+            "${prefix("🎫 ")}*Aceitamos!* O vale paga a troca de *1 Gás P13*.\n${prefix("🛵 ")}A taxa de entrega, se tiver, é à parte.\n\nNa entrega, $VOUCHER_DOCUMENTS"
         } else {
             "${prefix("🎫 ")}Por aqui a gente *não aceita* o vale Gás do Povo."
         }
@@ -1365,7 +1365,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
         /** Descrição maior que isto é explicação, não apelido: fica só no aplicativo. */
         private const val MAX_NOTE_LENGTH = 20
         private const val VOUCHER_DOCUMENTS =
-            "Na entrega, tenha em mãos o cartão do Bolsa Família com chip, o cartão da Caixa, ou o CPF e o celular cadastrado."
+            "tenha em mãos o cartão do Bolsa Família com chip, o cartão da Caixa, ou o CPF e o celular cadastrado."
         private const val COLD_EMOJI = "❄️"
         private const val NATURAL_EMOJI = "🌡️"
 

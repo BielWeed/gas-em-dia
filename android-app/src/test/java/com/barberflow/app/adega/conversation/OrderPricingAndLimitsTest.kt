@@ -409,14 +409,14 @@ class OrderPricingAndLimitsTest {
     }
 
     @Test
-    fun `minOrder uses subtotal instead of total when deposit and delivery fee push total above minimum`() {
-        // 2x Skol litrao = subtotal 2180 (< 3000), casco 1000 + taxa 500 -> total 3680 (>= 3000).
-        val ctx = AdegaTestFixture.context()
+    fun `the container the customer buys counts for the minimum and the delivery fee does not`() {
+        // 2x Skol litrao = subtotal 2180 + casco 400 = 2580 (< 3000); com a taxa 500 o total é 3080 (>= 3000).
+        val ctx = AdegaTestFixture.context(catalog = catalogWithLitraoDeposit(200L))
 
         val inPayment = OrderConversationState(
             step = OrderStep.PAYMENT,
             orderKey = "min-sub-rev",
-            cart = listOf(litraoLine(qty = 2, depositCents = 500L, customerBringsDeposit = false)),
+            cart = listOf(litraoLine(qty = 2, depositCents = 200L, customerBringsDeposit = false)),
             menu = listOf("pay:PIX", "pay:CARD"),
             neighborhoodId = AdegaTestFixture.nbCentro.id,
             address = "Rua das Flores, 120",
@@ -426,32 +426,36 @@ class OrderPricingAndLimitsTest {
         assertTrue(fromPayment.menuRebuilt)
         val revReply = fromPayment.reply as OrderReply.MinOrderNotMet
         assertEquals(3000L, revReply.minOrderCents)
-        assertEquals(820L, revReply.missingCents)
+        assertEquals(420L, revReply.missingCents)
+        // Com o casco a R$ 5,00 (2180 + 1000 = 3180) o mesmo pedido passa.
+        val enough = inPayment.copy(cart = listOf(litraoLine(qty = 2, depositCents = 500L, customerBringsDeposit = false)))
+        val fullPrice = AdegaTestFixture.context(catalog = catalogWithLitraoDeposit(500L))
+        assertEquals(OrderStep.REVIEW, (machine.handle(enough, OrderInput("1"), fullPrice) as OrderDecision.Reply).next.step)
 
         val inReview = OrderConversationState(
             step = OrderStep.REVIEW,
             orderKey = "min-sub-place",
-            cart = listOf(litraoLine(qty = 2, depositCents = 500L, customerBringsDeposit = false)),
+            cart = listOf(litraoLine(qty = 2, depositCents = 200L, customerBringsDeposit = false)),
             neighborhoodId = AdegaTestFixture.nbCentro.id,
             address = "Rua das Flores, 120",
             paymentMethod = PaymentMethod.PIX,
-            reviewedTotalCents = 3680L,
+            reviewedTotalCents = 3080L,
         )
         val fromReview = machine.handle(inReview, OrderInput("1"), ctx) as OrderDecision.Reply
         assertEquals(OrderStep.CART, fromReview.next.step)
         assertTrue(fromReview.menuRebuilt)
         val placeReply = fromReview.reply as OrderReply.MinOrderNotMet
         assertEquals(3000L, placeReply.minOrderCents)
-        assertEquals(820L, placeReply.missingCents)
+        assertEquals(420L, placeReply.missingCents)
 
         val stockState = OrderConversationState(
             step = OrderStep.REVIEW,
             orderKey = "min-sub-stock",
-            cart = listOf(litraoLine(qty = 3, depositCents = 500L, customerBringsDeposit = false)),
+            cart = listOf(litraoLine(qty = 3, depositCents = 200L, customerBringsDeposit = false)),
             neighborhoodId = AdegaTestFixture.nbCentro.id,
             address = "Rua das Flores, 120",
             paymentMethod = PaymentMethod.PIX,
-            reviewedTotalCents = 5270L,
+            reviewedTotalCents = 4370L,
         )
         val draft = OrderDraft(
             orderKey = "min-sub-stock",
@@ -465,7 +469,7 @@ class OrderPricingAndLimitsTest {
             hasLocationPin = false,
             paymentMethod = PaymentMethod.PIX,
             cashChangeForCents = null,
-            expectedTotalCents = 5270L,
+            expectedTotalCents = 4370L,
         )
         val afterShortage = machine.afterOrder(
             stockState,
@@ -479,7 +483,7 @@ class OrderPricingAndLimitsTest {
         assertTrue(afterShortage.menuRebuilt)
         val stockReply = afterShortage.reply as OrderReply.MinOrderNotMet
         assertEquals(3000L, stockReply.minOrderCents)
-        assertEquals(820L, stockReply.missingCents)
+        assertEquals(420L, stockReply.missingCents)
     }
 
     @Test

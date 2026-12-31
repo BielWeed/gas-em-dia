@@ -14,6 +14,7 @@ import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.data.resolveStoreTimeZone
 import com.barberflow.app.adega.domain.OrderItem
 import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PLAIN_VARIANT_LABEL
 import com.barberflow.app.adega.ui.AdegaMoney
 import com.barberflow.app.clientesconversas.horaCurta
 import com.barberflow.app.conversas.safeConversationName
@@ -177,13 +178,7 @@ internal object OwnerNoticeDelivery {
             if (!seenVariants.add(variantId)) continue
             val variant = catalogDao.variant(variantId) ?: continue
             if (variant.stockCount == 0) {
-                val product = item.productNameSnapshot.trim()
-                val variantLabel = item.variantLabelSnapshot.trim()
-                val fullLabel = when {
-                    product.isNotEmpty() && variantLabel.isNotEmpty() -> "$product $variantLabel"
-                    product.isNotEmpty() -> product
-                    else -> variantLabel
-                }
+                val fullLabel = soldOutLabel(item.productNameSnapshot, item.variantLabelSnapshot)
                 if (fullLabel.isNotEmpty()) labels += fullLabel
             }
         }
@@ -420,3 +415,7 @@ internal class StoreRequestThrottle(context: Context) {
         private const val KEY_PREFIX = "last_"
     }
 }
+
+/** "Gás P13", "Heineken Lata": o rótulo "Unidade" não aparece para ninguém. */
+internal fun soldOutLabel(productName: String, variantLabel: String): String =
+    listOf(productName.trim(), variantLabel.trim().takeUnless { it == PLAIN_VARIANT_LABEL }.orEmpty()).filter { it.isNotEmpty() }.joinToString(" ")

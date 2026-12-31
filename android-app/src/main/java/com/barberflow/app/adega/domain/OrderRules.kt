@@ -218,10 +218,9 @@ object OrderRules {
             return PricingOutcome.Rejected(OrderRejection.AmountOverflow)
         }
 
-        if (totals.subtotalCents < settings.minOrderCents) {
-            return PricingOutcome.Rejected(
-                OrderRejection.BelowMinimum(totals.subtotalCents, settings.minOrderCents),
-            )
+        val countsForMinimum = countsForMinimum(totals.subtotalCents, totals.depositTotalCents)
+        if (countsForMinimum < settings.minOrderCents) {
+            return PricingOutcome.Rejected(OrderRejection.BelowMinimum(countsForMinimum, settings.minOrderCents))
         }
 
         if (!settings.accepts(draft.paymentMethod)) {
@@ -262,6 +261,13 @@ object OrderRules {
             voucherCents = voucher,
         )
     }
+
+    /** O que vale para o pedido mínimo: os itens e o vasilhame que o cliente compra. A taxa de entrega não entra. */
+    fun countsForMinimum(subtotalCents: Long, containersCents: Long): Long = subtotalCents + containersCents
+
+    /** Quanto falta para o pedido mínimo da loja; 0 = pode fechar. A conversa inteira e a gravação usam a mesma conta. */
+    fun missingForMinimum(subtotalCents: Long, containersCents: Long, minimumCents: Long): Long =
+        (minimumCents - countsForMinimum(subtotalCents, containersCents)).coerceAtLeast(0L)
 
     /**
      * A ÚNICA fórmula do total do pedido (telas PAYMENT, CHANGE e REVIEW da conversa e a gravação):
