@@ -281,7 +281,7 @@ class ShellInteractionTest : ShellHarness() {
                 "Serviço de notificações desconectado. O robô não responde até reconectar no passo a passo “Ligar o robô”.",
                 "Pausar robô agora",
             )
-            activity.doesNotShow("Robô ligado.")
+            activity.doesNotShow("Robô ligado. Ele responde quem escrever a partir de agora. Quem escreveu antes, responda você.")
 
             val switchAfter = roots(activity).flatMap { it.walk().toList() }
                 .single { it.config.contains(SemanticsProperties.ToggleableState) }

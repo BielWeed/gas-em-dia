@@ -111,6 +111,8 @@ class RobotToggleTest {
         shadowOf(context.packageManager).installPackage(info)
     }
 
+    private val ligado = "Robô ligado. Ele responde quem escrever a partir de agora. Quem escreveu antes, responda você."
+
     /** Tudo pronto para ligar: termo aceito, notificações, aparelho ativado, WhatsApp Business, serviço conectado, robô pausado. */
     private fun tudoPronto(servicoConectado: Boolean = true) {
         ativar()
@@ -247,11 +249,11 @@ class RobotToggleTest {
     @Test fun `turning on when everything is ready says robo ligado and arms the watchdog`() {
         tudoPronto()
         val resultado = ligar()
-        assertEquals(ResultadoRobo("Robô ligado.", aviso = false), resultado)
+        assertEquals(ResultadoRobo(ligado, aviso = false), resultado)
         assertFalse(settings.paused)
         assertEquals(1, alarmes().size)
         // Ligar de novo não arma outro vigia por cima.
-        assertEquals(ResultadoRobo("Robô ligado.", aviso = false), ligar())
+        assertEquals(ResultadoRobo(ligado, aviso = false), ligar())
         assertEquals(1, alarmes().size)
         assertFalse(settings.paused)
     }
@@ -260,7 +262,7 @@ class RobotToggleTest {
         tudoPronto()
         val resultado = ligar()
         // O caminho de sucesso foi percorrido de verdade (senão "nenhum pedido" não provaria nada).
-        assertEquals(ResultadoRobo("Robô ligado.", aviso = false), resultado)
+        assertEquals(ResultadoRobo(ligado, aviso = false), resultado)
         assertFalse(settings.paused)
         assertEquals(1, alarmes().size)
         when (distribuicao) {
@@ -287,7 +289,7 @@ class RobotToggleTest {
         KeepAlive.enabled = { true }
         KeepAlive.starter = { _, _ -> throw IllegalStateException("Android 12 recusa o início em segundo plano") }
         val resultado = ligar()
-        assertEquals(ResultadoRobo("Robô ligado.", aviso = false), resultado)
+        assertEquals(ResultadoRobo(ligado, aviso = false), resultado)
         assertFalse(settings.paused)
     }
 }

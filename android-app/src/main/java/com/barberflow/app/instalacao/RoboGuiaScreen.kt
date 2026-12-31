@@ -80,6 +80,7 @@ import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.RobotAlerts
 import com.barberflow.app.messaging.RobotWatchdog
 import com.barberflow.app.messaging.currentAlertsAction
+import com.barberflow.app.messaging.RESPONDE_A_PARTIR_DE_AGORA
 import com.barberflow.app.messaging.desligarRobo
 import com.barberflow.app.messaging.readAlertsActionOrThrow
 import com.barberflow.app.messaging.rememberAskAlertsPermission
@@ -216,6 +217,8 @@ fun RoboGuiaScreen(
     var erroPasso by rememberSaveable { mutableStateOf<String?>(null) }
     var passoDoErro by rememberSaveable { mutableStateOf<Int?>(null) }
     var erroLigar by rememberSaveable { mutableStateOf<String?>(null) }
+    // Só para quem acabou de ligar: "a partir de agora" seria mentira para quem abre esta tela dias depois.
+    var ligouAgora by rememberSaveable { mutableStateOf(false) }
     var erroLoja by rememberSaveable { mutableStateOf<String?>(null) }
     // Janela de avisos aberta por este botão: segura o segundo toque. Não é gravado, para o botão nunca nascer preso.
     var perguntandoAvisos by remember { mutableStateOf(false) }
@@ -370,6 +373,7 @@ fun RoboGuiaScreen(
         whatsappBusinessInstalado = resultado.whatsappBusinessInstalado
         lojaCadastrada = resultado.lojaCadastrada
         erroLigar = resultado.erro
+        ligouAgora = resultado.erro == null
     }
 
     LaunchedEffect(actionState.erroLigar, visitId) {
@@ -524,7 +528,10 @@ fun RoboGuiaScreen(
     LaunchedEffect(actionState.resultadoDesligar, visitId) {
         val entrega = actionState.resultadoDesligar ?: return@LaunchedEffect
         actionState.resultadoDesligar = null
-        if (entrega.visitId == visitId) pausado = entrega.value
+        if (entrega.visitId == visitId) {
+            pausado = entrega.value
+            ligouAgora = false
+        }
     }
     LaunchedEffect(actionState.erroDesligar, visitId) {
         val entrega = actionState.erroDesligar ?: return@LaunchedEffect
@@ -691,6 +698,13 @@ fun RoboGuiaScreen(
                         GuiaAllDoneBannerCard(
                             title = "Pronto! O robô está respondendo seus clientes.",
                         )
+                        if (ligouAgora) {
+                            Text(
+                                text = RESPONDE_A_PARTIR_DE_AGORA,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                         OutlinedButton(
                             onClick = {
                                 if (!backBlocked) {

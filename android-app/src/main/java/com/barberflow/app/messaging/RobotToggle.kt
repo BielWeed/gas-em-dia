@@ -11,6 +11,9 @@ import com.barberflow.app.instalacao.MotivoNaoPodeLigarRobo
 import com.barberflow.app.instalacao.motivoNaoPodeLigarRobo
 import com.barberflow.app.instalacao.podeLigarRobo
 
+/** Ligar não relê o que chegou com o robô desligado: a loja pode já ter respondido. */
+internal const val RESPONDE_A_PARTIR_DE_AGORA = "Ele responde quem escrever a partir de agora. Quem escreveu antes, responda você."
+
 /**
  * O que a chave geral do robô respondeu. [mensagem] é o texto para o dono. [aviso] verdadeiro: a tela mostra como aviso
  * (não deu para ligar, ou ligou mas falta o serviço de notificações); falso: é a confirmação normal ("Robô ligado.").
@@ -70,7 +73,7 @@ internal suspend fun ligarRobo(context: Context, db: AppDatabase): ResultadoRobo
     RobotWatchdog.ensureArmed(context)
     KeepAlive.start(context)
     return if (servicoConectado) {
-        ResultadoRobo("Robô ligado.", aviso = false)
+        ResultadoRobo("Robô ligado. $RESPONDE_A_PARTIR_DE_AGORA", aviso = false)
     } else {
         ResultadoRobo(
             "Serviço de notificações desconectado. O robô não responde até reconectar no passo a passo “Ligar o robô”.",

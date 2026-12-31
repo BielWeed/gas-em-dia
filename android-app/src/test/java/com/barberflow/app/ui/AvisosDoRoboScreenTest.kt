@@ -237,8 +237,13 @@ class AvisosDoRoboScreenTest : ShellHarness() {
         activity.doesNotShow(asking)
         activity.click("Ligar o robô agora")
         assertNull(shadowOf(activity).lastRequestedPermission)
-        activity.shows("Pronto! O robô está respondendo seus clientes.")
+        val desdeAgora = "Ele responde quem escrever a partir de agora. Quem escreveu antes, responda você."
+        activity.shows("Pronto! O robô está respondendo seus clientes.", desdeAgora)
         assertFalse(MessagingSettings(context).paused)
+        // Quem abre a tela depois, com o robô já ligado, não lê "a partir de agora".
+        val depois = launch(AppNavigationState().navigate(Destination.RoboGuia))
+        depois.shows("Pronto! O robô está respondendo seus clientes.")
+        depois.doesNotShow(desdeAgora)
     }
 
     @Test fun `turning the robot on clears a stale alert`() {
