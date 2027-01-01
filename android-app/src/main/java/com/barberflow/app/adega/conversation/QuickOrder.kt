@@ -26,7 +26,7 @@ internal sealed interface QuickOrder {
 
 private val SPLIT = Regex("[,;+\\n.!]+|\\s+(?:e|mais)\\s+", RegexOption.IGNORE_CASE)
 /** "Mais um gás", "e mais 2 águas". */
-private val LEADING_MORE = Regex("^\\s*(?:e\\s+)?mais\\s+(?=\\S)", RegexOption.IGNORE_CASE)
+internal val LEADING_MORE = Regex("^\\s*(?:e\\s+)?mais\\s+(?=\\S)", RegexOption.IGNORE_CASE)
 private val POLITE = setOf(
     "me", "ve", "veja", "ver", "ve", "manda", "mandar", "mande", "mandem", "traz", "traga", "trazer", "tras", "quero", "queria", "querendo", "gostaria",
     "preciso", "precisando", "precisava", "tem", "teria", "vende", "vendem", "voces", "voce", "vcs", "vc", "eu", "de", "do", "da", "dos", "das", "o", "a", "os",
@@ -312,7 +312,7 @@ private fun quickItems(
 }
 
 /** O item já está no pedido: o número que vier é o total, como em "Mudar quantidade", e não soma. */
-private fun askTotal(base: OrderConversationState, offer: MenuOffer, ctx: OrderTurnContext): OrderDecision.Reply? {
+internal fun askTotal(base: OrderConversationState, offer: MenuOffer, ctx: OrderTurnContext): OrderDecision.Reply? {
     val line = base.cart.firstOrNull { it.productId == offer.product.id && it.variantId == offer.variant.id && it.temperature == offer.temperature }
         ?: return null
     // "Mudar quantidade" vale para o último item: o que ele citou passa a ser o último.

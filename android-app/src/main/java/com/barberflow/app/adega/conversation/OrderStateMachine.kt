@@ -386,9 +386,10 @@ class OrderStateMachine(
     }
 
     private fun OrderDecision.Reply.tellingSoldOut(): OrderDecision.Reply {
-        val gone = next.soldOutUnseen
+        // Se voltou ao estoque e entrou no pedido, não acabou.
+        val gone = next.soldOutUnseen?.split(", ")?.filter { name -> next.cart.none { it.productName == name } }?.joinToString(", ")
         val screen = reply
-        return if (gone == null || screen == null) this else copy(reply = OrderReply.WithSoldOut(gone, screen))
+        return if (gone.isNullOrEmpty() || screen == null) this else copy(reply = OrderReply.WithSoldOut(gone, screen))
     }
 
     /** O pedido que fica guardado até o cliente dizer o nome, com o balão [text] somado; `null` = nada a guardar. */

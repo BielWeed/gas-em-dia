@@ -165,12 +165,19 @@ internal fun changeOrder(
     // "2 gás e uma água" depois de "um gás": o número novo vale, e a água entra.
     var base = state
     var last: OrderDecision.Reply? = null
+    // "Mais um gás e uma água" soma os dois.
+    val sums = LEADING_MORE.containsMatchIn(text)
     for (item in known) {
-        val said = item.quantity ?: continue
+        val said = (item.quantity ?: continue) + if (sums) base.cart.quantityOf(item.offer) else 0
         if (said == base.cart.quantityOf(item.offer)) continue
-        if (!unseen || saysMore(text)) return null
+        if (!sums && (!unseen || saysMore(text))) return null
         val changed = withQuantity(base, base.cart.first { it.productId == item.offer.product.id }, said, ctx, add) ?: return null
-        if (changed.next.cart.quantityOf(item.offer) != said) return changed
+        if (changed.next.cart.quantityOf(item.offer) != said) {
+            // Recusou o número: o item novo do mesmo balão entra assim mesmo.
+            if (new.isEmpty()) return changed
+            val joined = base.copy(cart = addItems(base, new, fromStart = false, ctx, add).next.cart)
+            return withQuantity(joined, joined.cart.first { it.productId == item.offer.product.id }, said, ctx, add)
+        }
         base = changed.next
         last = changed
     }
@@ -222,13 +229,14 @@ private fun replaced(
         val added = add(opened.next, wanted.quantity ?: count)
         if (added.next.cart.quantityOf(item.offer) > 0) return added.telling(listOf(wanted), swapped = "${quantityPrefix(count)}${line.productName}")
     }
-    val refused = addItems(state, listOf(wanted), fromStart = false, ctx, add)
-    val kept = "${quantityPrefix(count)}${line.productName}"
-    return when (val reply = refused.reply) {
-        is OrderReply.QuantityAboveStock -> refused.copy(reply = reply.copy(stillInOrder = kept))
-        is OrderReply.QuantityTooHigh -> refused.copy(reply = reply.copy(stillInOrder = kept))
-        else -> refused
-    }
+    return addItems(state, listOf(wanted), fromStart = false, ctx, add).keeping("${quantityPrefix(count)}${line.productName}")
+}
+
+/** A recusa diz o que continua no pedido. */
+private fun OrderDecision.Reply.keeping(item: String): OrderDecision.Reply = when (val refusal = reply) {
+    is OrderReply.QuantityAboveStock -> copy(reply = refusal.copy(stillInOrder = item))
+    is OrderReply.QuantityTooHigh -> copy(reply = refusal.copy(stillInOrder = item))
+    else -> this
 }
 
 private fun withQuantity(
@@ -241,8 +249,14 @@ private fun withQuantity(
     if (quantity < 1 || quantity == state.cart.quantityOf(line)) return null
     val offer = ctx.catalog.offer(line.productId, line.variantId, line.temperature) ?: return null
     val opened = openQuantityForOffer(state.copy(cart = state.cart.filterNot { it.sameItemAs(line) }), ctx, offer, fromText = true)
-    if (opened.next.step != OrderStep.QUANTITY) return opened
-    return add(opened.next, quantity).keepingFlowOf(state).tellingUnlessAsked(WantedItem(offer, quantity, swap = false))
+    // Não cabe no estoque ou no limite: o que já estava fica, e o número que vier é o total, como em "Mudar quantidade".
+    if (opened.next.step != OrderStep.QUANTITY) return openQuantityForOffer(state, ctx, offer, fromText = true)
+    val added = add(opened.next, quantity)
+    if (added.next.step != OrderStep.HANDOFF && added.next.cart.quantityOf(line) == 0) {
+        val editing = askTotal(state.copy(askingEmptyCount = false), offer, ctx) ?: return added
+        return add(editing.next, quantity).keeping("${quantityPrefix(state.cart.quantityOf(line))}${line.productName}")
+    }
+    return added.keepingFlowOf(state).tellingUnlessAsked(WantedItem(offer, quantity, swap = false))
 }
 
 /** A pergunta pode ser a de outro item: aí a tela não mostraria a mudança. */

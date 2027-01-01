@@ -170,9 +170,50 @@ class OrderHuntFixesTest {
         assertEquals(OrderStep.HANDOFF, lost.step)
     }
 
-    private fun without(productId: String): GasPhone {
+    @Test
+    fun `mais um gas e uma agua soma os dois`() {
+        for (p in listOf(
+            known("um gás", "mais um gás e uma água"),
+            known("um gás").apply { burst("mais um gás e uma água") },
+            GasPhone().apply { all("um gás", "mais um gás e uma água", "João") },
+        )) {
+            assertEquals(listOf(2, 1), listOf(p.quantityOf("Gás P13"), p.quantityOf("Água 20 L")))
+        }
+        val short = withStock("p-gas-p13", 1).known().apply { all("um gás", "mais um gás e uma água") }
+        assertTrue(short.last.reply.orEmpty().contains("continua com *1 Gás P13*"))
+        assertEquals(listOf(1, 1), listOf(short.quantityOf("Gás P13"), short.quantityOf("Água 20 L")))
+    }
+
+    private fun without(productId: String): GasPhone = withStock(productId, 0)
+
+    private fun withStock(productId: String, count: Int): GasPhone {
         val sample = SampleRevenda.gasDoBairro()
-        return GasPhone(sample.copy(variants = sample.variants.map { if (it.productId == productId) it.copy(stockCount = 0) else it }))
+        return GasPhone(sample.copy(variants = sample.variants.map { if (it.productId == productId) it.copy(stockCount = count) else it }))
+    }
+
+    @Test
+    fun `numero que nao cabe no estoque ou no limite nao tira o que ja estava no pedido`() {
+        fun check(stock: Int, kept: Int, water: Int, vararg texts: String) {
+            val p = withStock("p-gas-p13", stock).known().apply { all(*texts) }
+            val name = texts.toList().toString()
+            val reply = p.last.reply.orEmpty()
+            assertTrue("$name: $reply", reply.contains("continua com *${if (kept > 1) "${kept}x" else "1"} Gás P13*"))
+            val other = withStock("p-gas-p13", stock).known().apply { all(*texts) }
+            p.say("voltar")
+            assertEquals(name, listOf(kept, water), listOf(p.quantityOf("Gás P13"), p.quantityOf("Água 20 L")))
+            // O número que vem depois é o total, e não soma.
+            other.say("1")
+            assertEquals(name, listOf(1, water), listOf(other.quantityOf("Gás P13"), other.quantityOf("Água 20 L")))
+        }
+        check(1, 1, 1, "um gás", "e uma água", "mais um gás")
+        check(3, 2, 1, "2 gás", "e uma água", "mais 2 gás")
+        check(1, 1, 0, "um gás", "na verdade são dois")
+        val burst = GasPhone().known().apply { all("um gás", "e uma água"); burst("60 gás"); say("voltar") }
+        assertEquals(1, burst.quantityOf("Gás P13"))
+        val both = withStock("p-gas-p13", 1).known().apply { say("um gás"); burst("2 gás e uma água"); say("voltar") }
+        assertEquals(listOf(1, 1), listOf(both.quantityOf("Gás P13"), both.quantityOf("Água 20 L")))
+        val new = withStock("p-gas-p13", 1).apply { all("um gás", "e uma água", "mais um gás", "João", "voltar") }
+        assertEquals(listOf(1, 1), listOf(new.quantityOf("Gás P13"), new.quantityOf("Água 20 L")))
     }
 
     @Test
