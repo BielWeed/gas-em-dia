@@ -1,6 +1,8 @@
 package com.barberflow.app.messaging
 
+import androidx.room.Room
 import com.barberflow.app.adega.data.ProductEntity
+import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CancellationException
@@ -34,9 +36,17 @@ class CanceladoDuranteAGravacaoTest : OwnerNoticeHarness() {
     private lateinit var settings: MessagingSettings
     private var t: Long = clock
 
+    /** Chamado no fio do banco, logo antes de cada comando SQL. */
+    @Volatile private var onSql: (String) -> Unit = {}
+
     @Before
     fun setupSettings() {
         settings = MessagingSettings(context).apply { operationalEnabled = true; paused = false; setListenerConnected(true) }
+        // O mesmo banco já preenchido, reaberto com a escuta dos comandos.
+        val name = db.openHelper.databaseName
+        db.close()
+        db = Room.databaseBuilder(context, AppDatabase::class.java, name).setQueryCallback({ sql, _ -> onSql(sql) }, { it.run() }).build()
+        bindings = ConversationBindings(db)
     }
 
     @After
@@ -71,6 +81,7 @@ class CanceladoDuranteAGravacaoTest : OwnerNoticeHarness() {
     }
 
     private fun proc(
+        pacing: ReplyPacing = ReplyPacing.None,
         snapshotCurrent: suspend () -> Boolean = { true },
     ) = OperationalMessageProcessor(
         db = db,
@@ -78,6 +89,7 @@ class CanceladoDuranteAGravacaoTest : OwnerNoticeHarness() {
         enabled = { true },
         now = { t },
         settings = settings,
+        replyPacing = pacing,
         snapshotCurrent = snapshotCurrent,
         conversationEngine = orderEngine(),
         onOwnerNotice = { notice -> OwnerNoticeDelivery.deliver(context, db, notice) },
@@ -150,6 +162,54 @@ class CanceladoDuranteAGravacaoTest : OwnerNoticeHarness() {
             waitLooseTransaction()
             assertEquals("o pedido foi gravado", "HANDOFF", db.dao().conversation(chat)?.step)
             assertNotNull("e o dono precisa do aviso", storeRequestPosted())
+        }
+    }
+
+    /** Pedido de gás gravado, com a confirmação ainda na fila: a notificação sumiu durante a espera do envio. */
+    private suspend fun confirmationStaysQueued(): OperationalBatch {
+        say(chat, *untilReview)
+        t = clock + 60_000L
+        var valid = true
+        val confirm = batch(chat, event("conf", "1", t))
+        proc(pacing = ReplyPacing { valid = false }, snapshotCurrent = { valid }).process(confirm)
+        assertEquals(1, allOrders().size)
+        assertEquals("PENDING", db.dao().outboxMessage("reply:conf")?.state)
+        assertTrue(settings.dismissedConfirmationWarnings.isEmpty())
+        return confirm
+    }
+
+    /** Encerra o serviço no instante em que a confirmação é cancelada no banco. */
+    private suspend fun stopWhileCancelling(action: suspend () -> Unit) {
+        val service = CoroutineScope(Job() + Dispatchers.IO)
+        var held = false
+        onSql = { sql ->
+            if (!held && sql.startsWith("UPDATE outbox SET state='CANCELLED'") && db.inTransaction()) {
+                held = true
+                service.cancelAndHold()
+            }
+        }
+        service.launch { action() }.join()
+        onSql = {}
+        assertTrue("o cancelamento precisa cair dentro da gravação", held)
+        waitLooseTransaction()
+        assertEquals("CANCELLED", db.dao().outboxMessage("reply:conf")?.state)
+        assertEquals("o dono precisa saber que a confirmação não saiu", 1, settings.dismissedConfirmationWarnings.size)
+    }
+
+    @Test(timeout = 30_000)
+    fun `confirmacao que nao saiu avisa o dono mesmo com o servico encerrado no meio`() {
+        runBlocking {
+            confirmationStaysQueued()
+            stopWhileCancelling { proc().closeUnsentConfirmations(chat) }
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `confirmacao vencida avisa o dono mesmo com o servico encerrado no meio`() {
+        runBlocking {
+            val confirm = confirmationStaysQueued()
+            t += 2 * 60 * 60_000L
+            stopWhileCancelling { proc().process(confirm) }
         }
     }
 }

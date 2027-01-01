@@ -580,13 +580,7 @@ class OperationalMessageProcessor(
             blindFrom = blindFrom,
             blindUntil = blindUntil,
         )
-        if (expiredConfirmations != null) {
-            recordUnsentConfirmationWarning(
-                expiredConfirmations.clientId?.takeIf { it.isNotBlank() },
-                expiredConfirmations.rows,
-                fallbackConversationId = batch.identityHash,
-            )
-        } else if (!collectedBlindOverdue && settings != null && batch.events.any { !it.own && routable(it) && !isEventSeen(it.eventKey) }) {
+        if (expiredConfirmations == null && !collectedBlindOverdue && settings != null && batch.events.any { !it.own && routable(it) && !isEventSeen(it.eventKey) }) {
             recordSilence(batch, "Mensagem com mais de 5 minutos; o robô não responde mensagens antigas")
         }
     }
@@ -2551,9 +2545,13 @@ class OperationalMessageProcessor(
             val dao = db.dao()
             val stuck = dao.pendingConfirmations(conversationId).filter { outboxIds == null || it.id in outboxIds }
             if (stuck.isEmpty() || !unsendable()) return@withProcessingIfIdle
-            val closed = db.withTransaction { stuck.filter { dao.cancelOutboxById(it.id) == 1 } }
-            val clientId = dao.messagingBinding(conversationId)?.clientId ?: dao.conversation(conversationId)?.clientId
-            warnUnsentConfirmations(clientId, closed.filterNot { isOfOldOrder(it.deduplicationKey) })
+            db.runCommittedTransaction<List<OutboxEntity>>(
+                needsPostCommit = { it.isNotEmpty() },
+                postCommit = { closed ->
+                    val clientId = dao.messagingBinding(conversationId)?.clientId ?: dao.conversation(conversationId)?.clientId
+                    warnUnsentConfirmations(clientId, closed.filterNot { isOfOldOrder(it.deduplicationKey) })
+                },
+            ) { stuck.filter { dao.cancelOutboxById(it.id) == 1 } }
         }
     }
 
@@ -2563,13 +2561,23 @@ class OperationalMessageProcessor(
         return now() - createdAt > UNSENT_WARNING_MAX_ORDER_AGE_MS
     }
 
+    /** Cancela as confirmações vencidas e avisa o dono, mesmo se o serviço for encerrado no meio. */
     private suspend fun cancelExpiredPendingConfirmations(
         conversationId: String,
         expiredOutboxIds: Set<String>,
-    ): CancelledConfirmations? = db.withTransaction {
+    ): CancelledConfirmations? = db.runCommittedTransaction<CancelledConfirmations?>(
+        needsPostCommit = { it != null },
+        postCommit = { expired ->
+            recordUnsentConfirmationWarning(
+                expired?.clientId?.takeIf { it.isNotBlank() },
+                expired?.rows.orEmpty(),
+                fallbackConversationId = conversationId,
+            )
+        },
+    ) {
         val dao = db.dao()
         val binding = dao.messagingBinding(conversationId)
-        if (binding?.blocked == true) return@withTransaction null
+        if (binding?.blocked == true) return@runCommittedTransaction null
         val cancelled = mutableListOf<OutboxEntity>()
         for (row in dao.pendingConfirmations(conversationId)) {
             if (row.id in expiredOutboxIds &&
@@ -2579,7 +2587,7 @@ class OperationalMessageProcessor(
                 cancelled += row
             }
         }
-        if (cancelled.isEmpty()) return@withTransaction null
+        if (cancelled.isEmpty()) return@runCommittedTransaction null
         val clientId = binding?.clientId ?: dao.conversation(conversationId)?.clientId ?: ""
         CancelledConfirmations(clientId = clientId, rows = cancelled)
     }
