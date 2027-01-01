@@ -24,6 +24,7 @@ keystore.properties
 registro.csv
 BarberFlow-Licencas/
 GasEmDia-Licencas/
+GasEmDia-Release/
 *.der
 *.pem
 *.p12

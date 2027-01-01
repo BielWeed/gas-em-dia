@@ -24,7 +24,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 # A chave PUBLICA que esta dentro dos aparelhos (docs/PUBLICAR-VERSAO.md). Nao e' parametro de proposito:
 # manifesto assinado com outra chave e' recusado por todo celular.
-$ChavePublica = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEiwlErTPAkQO5IpF/a+9AGQ+4Eq3maQx4bU6r1ui6pJ3Pu0A2PwfII0IBvboCTLqUDXuccxNv7FewjeYhuGQs6w=='
+$ChavePublica = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEbWxYC9B1mQglHyJt2++nSv1XZDHJZnGnloQ5OeTowNWPRoB/Ez0PenZwRDGo30VTtsY6G5VptjU4ni6tznhjaA=='
 $UrlRelogio = 'https://github.com'
 $RepoGitHub = 'BielWeed/gas-em-dia'
 $Pacote = 'com.gasemdia.app'
