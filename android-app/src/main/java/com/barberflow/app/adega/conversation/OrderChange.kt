@@ -33,6 +33,14 @@ private val STEPS_TAKING_MORE = setOf(OrderStep.CATEGORY, OrderStep.PRODUCT, Ord
 /** Logo depois do vazio: só o que foi escrito antes de a pergunta da entrega sair. */
 private val STEPS_AFTER_BOTTLE = setOf(OrderStep.ADDRESS_CHOICE, OrderStep.REPEAT_ADDRESS, OrderStep.NEIGHBORHOOD)
 
+/** O que [text] pede e a loja não tem agora; `null` = não é isso. Só para o balão escrito antes de a tela sair. */
+internal fun soldOutIn(state: OrderConversationState, text: String, ctx: OrderTurnContext): String? {
+    if (ctx.sellsAlcohol || '?' in text || asksPrice(text) || (state.step !in STEPS_TAKING_MORE && state.step !in STEPS_AFTER_BOTTLE)) return null
+    val name = (parseQuickOrder(SAME_ORDER_START.replace(text, ""), ctx) as? QuickOrder.SoldOut)?.name ?: return null
+    val told = state.soldOutUnseen ?: return name
+    return if (name in told.split(", ")) null else "$told, $name"
+}
+
 /** "Mais um gás": soma ao que já está no pedido, em vez de trocar o número. */
 internal fun saysMore(text: String): Boolean = goodsWords(text).any { it in MORE }
 

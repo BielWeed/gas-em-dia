@@ -270,7 +270,11 @@ internal fun quickOrder(
     val shown = when (parsed) {
         is QuickOrder.SoldOut -> openCategories(base, ctx, page = 0).let { list ->
             val reply = list.reply
-            if (reply is OrderReply.ChooseProduct) list.copy(reply = reply.copy(outOfStockItem = parsed.name)) else return null
+            if (reply is OrderReply.ChooseProduct) {
+                list.copy(next = list.next.copy(soldOutUnseen = parsed.name), reply = reply.copy(outOfStockItem = parsed.name))
+            } else {
+                return null
+            }
         }
         is QuickOrder.Items -> quickItems(base.guessing(parsed.items), parsed.items, asksPrice(text), saysMore(text), fromStart, ctx, add) ?: return null
     }

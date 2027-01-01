@@ -59,7 +59,8 @@ class OrderStateMachine(
         input: OrderInput,
         ctx: OrderTurnContext,
     ): OrderDecision {
-        val decision = decide(state, input, ctx)
+        // Tela vista: o aviso do que acabou já foi lido.
+        val decision = decide(if (ctx.screenUndelivered) state else state.copy(soldOutUnseen = null), input, ctx)
         if (decision !is OrderDecision.Reply) return decision
         return withPrivacyNotice(withClosedNotice(state, keepsWeightGoingBack(state, input, decision), ctx), ctx)
     }
@@ -120,7 +121,7 @@ class OrderStateMachine(
     private fun OrderReply.startsConversation(): Boolean =
         this is OrderReply.MainMenu || this is OrderReply.WithGreeting || this is OrderReply.WithOpenOrderNotice ||
             this is OrderReply.ChooseProduct || this is OrderReply.AskQuantity || this is OrderReply.AskBottleReturn ||
-            this is OrderReply.WithSearchNotice
+            this is OrderReply.WithSearchNotice || this is OrderReply.WithSoldOut
 
     /**
      * Aviso de "loja fechada" uma vez por conversa. Sem isto, cada texto recebido com a loja fechada
@@ -273,7 +274,7 @@ class OrderStateMachine(
         // esgotado já passaram acima; com a loja fechada só os passos que rodam mesmo fechada são reapresentados.
         if (screenLost && (ctx.storeStatus.open || state.step.runsWithStoreClosed())) {
             if (ctx.storeStatus.open) orderBeforeTheScreen(state, input.text, ctx)?.let { return it }
-            return representScreen(state, ctx)
+            return representScreen(state, ctx).tellingSoldOut()
         }
 
         if (leakOnly && state.step.answersAScreen() && (ctx.storeStatus.open || state.step.runsWithStoreClosed())) {
@@ -377,19 +378,27 @@ class OrderStateMachine(
     }
 
     /** O balão seguinte ("e uma água"), escrito antes de a resposta do primeiro sair; `null` = não muda o pedido. */
-    internal fun orderBeforeTheScreen(state: OrderConversationState, text: String, ctx: OrderTurnContext): OrderDecision.Reply? =
-        changeOrder(state, text, ctx, unseen = true, adding(ctx))
+    internal fun orderBeforeTheScreen(state: OrderConversationState, text: String, ctx: OrderTurnContext): OrderDecision.Reply? {
+        val shown = changeOrder(state, text, ctx, unseen = true, adding(ctx))
+            ?: soldOutIn(state, text, ctx)?.let { representScreen(state.copy(soldOutUnseen = it), ctx) }
+            ?: return null
+        return shown.tellingSoldOut()
+    }
+
+    private fun OrderDecision.Reply.tellingSoldOut(): OrderDecision.Reply {
+        val gone = next.soldOutUnseen
+        val screen = reply
+        return if (gone == null || screen == null) this else copy(reply = OrderReply.WithSoldOut(gone, screen))
+    }
 
     /** O pedido que fica guardado até o cliente dizer o nome, com o balão [text] somado; `null` = nada a guardar. */
     internal fun requestBeforeName(state: OrderConversationState, text: String, ctx: OrderTurnContext): String? {
+        if (ctx.sellsAlcohol) return null
         val first = state.firstRequest
-        if (first == null || parseQuickOrder(first.substringBefore(NEXT_MESSAGE), ctx) == null) {
-            return text.takeIf { isRequest(it, ctx) && !continuesSomething(it) }
-        }
-        if (ctx.sellsAlcohol || text.length > MAX_REQUEST_LENGTH || first.length > MAX_REQUESTS_LENGTH) return null
-        val menu = state.copy(step = OrderStep.MAIN_MENU, firstRequest = null)
-        val before = attendRequests(first, menu, ctx) ?: return null
-        return changeOrder(before.next, text, ctx, unseen = true, adding(ctx))?.let { "$first$NEXT_MESSAGE$text" }
+        val before = first?.let { attendRequests(it, state.copy(step = OrderStep.MAIN_MENU, firstRequest = null), ctx) }
+        if (before == null || !before.next.startedOrder()) return text.takeIf { isRequest(it, ctx) && !continuesSomething(it) }
+        if (text.length > MAX_REQUEST_LENGTH || first.length > MAX_REQUESTS_LENGTH) return null
+        return orderBeforeTheScreen(before.next, text, ctx)?.let { "$first$NEXT_MESSAGE$text" }
     }
 
     /** Os balões de [requests], na ordem, pelo mesmo caminho de quem escreve vários antes da resposta. `null` = o primeiro não pede nada. */
@@ -398,8 +407,13 @@ class OrderStateMachine(
         val first = messages.first()
         val shown = searchFromFirstMessage(menu, withoutGreeting(OrderInput(first), splitSmallTalk(first, registeredNames(ctx))), ctx, adding(ctx))
             ?: return null
-        return messages.drop(1).fold(shown) { attended, text -> changeOrder(attended.next, text, ctx, unseen = true, adding(ctx)) ?: attended }
+        // O cardápio pode ter mudado desde o primeiro balão: sem ele, os seguintes virariam o pedido inteiro.
+        if (!shown.next.startedOrder()) return shown
+        return messages.drop(1).fold(shown) { attended, text -> orderBeforeTheScreen(attended.next, text, ctx) ?: attended }
     }
+
+    /** O robô entendeu o que ele quer: está no pedido, falta dizer quantos, ou acabou. */
+    private fun OrderConversationState.startedOrder(): Boolean = cart.isNotEmpty() || selectedProductId != null || soldOutUnseen != null
 
     /** Quantidade escrita junto do pedido, tratada como se o cliente a tivesse mandado em seguida. */
     private fun adding(ctx: OrderTurnContext): (OrderConversationState, Int) -> OrderDecision.Reply =
@@ -1018,9 +1032,10 @@ class OrderStateMachine(
         }
         val parsed = parseOrderClientName(input.text).takeUnless { onlyTalksOfLeak(input.text) || (!ctx.sellsAlcohol && soundsLikeOrder(input.text, ctx)) }
         if (parsed == null) {
+            val first = state.firstRequest
             val request = requestBeforeName(state, input.text, ctx)
-            if (request != null && request != state.firstRequest) {
-                // Entendeu o pedido, só falta o nome: não conta como erro.
+            if (request != null && (first == null || request.startsWith("$first$NEXT_MESSAGE"))) {
+                // Entendeu o pedido, só falta o nome: não conta como erro. O balão que só troca o anterior conta, e uma hora chama a loja.
                 return OrderDecision.Reply(
                     next = state.copy(mediaCount = 0, softErrorCount = 0, firstRequest = request),
                     reply = OrderReply.NameBeforeRequest,
@@ -1032,8 +1047,8 @@ class OrderStateMachine(
                 return loopBreaker(state, ctx)
             }
             return OrderDecision.Reply(
-                next = state.copy(invalidCount = nextInvalid, mediaCount = 0, softErrorCount = 0),
-                reply = OrderReply.NameInvalid,
+                next = state.copy(invalidCount = nextInvalid, mediaCount = 0, softErrorCount = 0, firstRequest = request ?: first),
+                reply = if (request == null || request == first) OrderReply.NameInvalid else OrderReply.NameBeforeRequest,
                 unrecognizedInput = true,
             )
         }
@@ -1087,7 +1102,7 @@ class OrderStateMachine(
             is OrderReply.WithGreeting -> reply.copy(first = true)
             is OrderReply.ChooseProduct, is OrderReply.AskQuantity, is OrderReply.AskBottleReturn, is OrderReply.WithSearchNotice,
             is OrderReply.CartSummary, is OrderReply.QuantityTooHigh, is OrderReply.QuantityAboveStock, is OrderReply.ChooseCategory,
-            is OrderReply.OpenOrdersLimit, is OrderReply.WithOpenOrderNotice,
+            is OrderReply.OpenOrdersLimit, is OrderReply.WithOpenOrderNotice, is OrderReply.WithSoldOut,
             -> OrderReply.WithGreeting(parsed, first = true, inner = reply)
             else -> reply
         }
@@ -3138,7 +3153,7 @@ internal fun OrderReply.showsWhatToAnswer(step: OrderStep): Boolean = when (this
     is OrderReply.OrderStatusReply, is OrderReply.MediaPixReceipt -> false
     // O resto é a própria tela, a pergunta feita de novo ou um aviso. Sem `else`: resposta nova tem de ser classificada aqui.
     is OrderReply.WithSideNote -> inner.showsWhatToAnswer(step)
-    is OrderReply.WithGreeting, is OrderReply.WithPrivacyNotice, is OrderReply.NameBeforeRequest,
+    is OrderReply.WithGreeting, is OrderReply.WithPrivacyNotice, is OrderReply.WithSoldOut, is OrderReply.NameBeforeRequest,
     is OrderReply.CreditHandoff,
     is OrderReply.AskName, is OrderReply.NameInvalid, is OrderReply.AskAge18, is OrderReply.MinorRestricted,
     is OrderReply.MinorNoItems, is OrderReply.NoItemsAvailable, is OrderReply.MainMenu, is OrderReply.ChooseCategory,

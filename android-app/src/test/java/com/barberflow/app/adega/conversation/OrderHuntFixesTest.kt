@@ -170,6 +170,44 @@ class OrderHuntFixesTest {
         assertEquals(OrderStep.HANDOFF, lost.step)
     }
 
+    private fun without(productId: String): GasPhone {
+        val sample = SampleRevenda.gasDoBairro()
+        return GasPhone(sample.copy(variants = sample.variants.map { if (it.productId == productId) it.copy(stockCount = 0) else it }))
+    }
+
+    @Test
+    fun `o que acabou e avisado mesmo quando outro balao vem logo depois`() {
+        for ((first, second) in listOf("um gás" to "e uma água", "2 gás" to "uma água", "um gás" to "um p45")) {
+            val new = without("p-gas-p13").apply { all(first, second, "João") }
+            val known = without("p-gas-p13").known().apply { say(first); burst(second) }
+            for (p in listOf(new, known)) {
+                val reply = p.last.reply.orEmpty()
+                assertTrue("$first / $second: $reply", reply.contains("Acabou agorinha: *Gás P13*"))
+                assertEquals("$first / $second", 1, p.state.cart.size)
+            }
+        }
+        val third = without("p-gas-p13").known().apply { say("um gás"); burst("uma água"); burst("um p45") }
+        assertTrue(third.last.reply.orEmpty().contains("Acabou agorinha: *Gás P13*"))
+        val again = without("p-gas-p13").known().apply { say("um gás"); burst("um gás") }
+        assertTrue(again.last.reply.orEmpty().contains("Acabou agorinha: *Gás P13*"))
+        val seen = without("p-gas-p13").known().apply { say("um gás"); say("uma água") }
+        assertFalse(seen.last.reply.orEmpty().contains("Acabou agorinha"))
+        val later = without("p-gas-p45").known().apply { say("um gás"); burst("e um p45") }
+        assertEquals(listOf("1 Gás P13 null"), later.items)
+        assertTrue(later.last.reply.orEmpty().let { it.contains("Acabou agorinha: *Gás P45*") && it.contains("botijão vazio") })
+    }
+
+    @Test
+    fun `cumprimento no primeiro balao nao faz o gas sumir`() {
+        for (first in listOf("oi, tudo bem? quero um gás", "boa noite, tudo bem? me vê um gás", "Oi tudo bem quero um gás")) {
+            val p = GasPhone().apply { all(first, "uma água", "João") }
+            assertEquals(first, setOf("1 Gás P13", "1 Água 20 L"), p.state.cart.map { "${it.quantity} ${it.productName}" }.toSet())
+        }
+        val stuck = GasPhone().apply { all("oi", "quero carvão", "tem carvão", "quero carvão", "tem carvão") }
+        assertEquals(OrderStep.HANDOFF, stuck.step)
+        assertEquals(OrderStep.ASK_NAME, GasPhone().apply { all("um gás", "e um carvão") }.step)
+    }
+
     @Test
     fun `escolher o p13 na lista deixa de ser suposicao`() {
         val p = known("um gás", "tenho", "voltar", "3")

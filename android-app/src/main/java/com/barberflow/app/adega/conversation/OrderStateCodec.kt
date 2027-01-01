@@ -32,6 +32,7 @@ object OrderStateCodec {
         if (state.askingEmptyCount) root.put("askingEmptyCount", true)
         state.firstRequest?.let { root.put("firstRequest", it) }
         state.guessedProductId?.let { root.put("guessedProductId", it) }
+        state.soldOutUnseen?.let { root.put("soldOutUnseen", it) }
         state.neighborhoodId?.let { root.put("neighborhoodId", it) }
         state.address?.let { root.put("address", it) }
         state.paymentMethod?.let { root.put("paymentMethod", it.name) }
@@ -80,6 +81,7 @@ object OrderStateCodec {
             askingEmptyCount = root.optionalBoolean("askingEmptyCount", false),
             firstRequest = root.optionalString("firstRequest"),
             guessedProductId = root.optionalString("guessedProductId"),
+            soldOutUnseen = root.optionalString("soldOutUnseen"),
             neighborhoodId = root.optionalString("neighborhoodId"),
             address = root.optionalString("address"),
             hasLocationPin = root.optionalBoolean("hasLocationPin", false),

@@ -300,6 +300,7 @@ internal fun OrderConversationState.forNewOrder(): OrderConversationState = copy
     afterBottle = AfterBottle.CHECKOUT,
     askingEmptyCount = false,
     guessedProductId = null,
+    soldOutUnseen = null,
     neighborhoodId = null,
     address = null,
     addressLocked = false,

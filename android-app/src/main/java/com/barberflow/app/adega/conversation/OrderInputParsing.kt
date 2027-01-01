@@ -142,7 +142,7 @@ private val NOT_A_NAME_START = Regex(
         "um|uma|dois|duas|tres|quatro|cinco|seis|dez|meia|so (?:um|uma|o|a|quero|queria|olhando)|me (?:ve|da|manda|traz|ajuda)|" +
         "manda (?:um|uma|dois|duas|o|a|ai|pra|cardapio)|mandar|vou|traz|trazer|comprar|pegar|buscar|retirar|posso|" +
         "estou|estao|entregam|entregar|faz|fazem|vende|vendem|passa|passam|fica|ficam|ainda|ate|deixa|espera|voces?|vcs?|" +
-        "quanto|qual|quando|onde|que|como|aceitam?|precos?|valor|valores|endereco|localizacao|atendimento|cartao|debito|credito|chave pix|dinheiro|troco|frete|taxa|delivery|avenida|bairro|travessa|pago|sao|na verdade|melhor|cancel\\w*|desist\\w*|" +
+        "quanto|qual|quando|onde|que|como|aceitam?|precos?|valor|valores|endereco|localizacao|atendimento|cartao|debito|credito|chave pix|dinheiro|troco|frete|taxa|delivery|avenida|bairro|travessa|pago|sao|na verdade|melhor|e (?:um|uma|mais)|cancel\\w*|desist\\w*|" +
         "abre|abrem|funciona|desculpa|esqueci|eae|fala (?:ai|mano|irmao|chefe|parceiro|amigo|meu)|(?:amigo|amiga|chefe|patrao|moco) \\S+|alguem|alo|" +
         "acabou|faltou|falta|troca|trocar|urgente|preciso|salve|tudo|beleza|blz|vlw|oi{2,}|opa{2,}|k{3,}|ta)\\b",
 )

@@ -429,6 +429,8 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
             }
         }
 
+        is OrderReply.WithSoldOut -> joinBlocks("${prefix("😕 ")}Acabou agorinha: *${safe(reply.items)}*.", format(reply.inner))
+
         is OrderReply.WithPrivacyNotice -> joinBlocks(format(reply.inner), prefix("🔒 ") + PRIVACY_NOTICE)
 
         is OrderReply.WithSideNote -> {
@@ -685,6 +687,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
         is OrderReply.WithSmallTalk -> options(reply.inner)
         is OrderReply.WithGreeting -> options(reply.inner)
         is OrderReply.WithPrivacyNotice -> options(reply.inner)
+        is OrderReply.WithSoldOut -> options(reply.inner)
         is OrderReply.WithSideNote -> options(reply.inner)
         is OrderReply.CreditHandoff -> ""
 

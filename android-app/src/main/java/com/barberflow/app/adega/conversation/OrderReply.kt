@@ -265,6 +265,9 @@ sealed interface OrderReply {
     /** "Oi, Maria!" ([first] = "Prazer, João!", logo depois do nome) na frente da tela que atende o pedido escrito. */
     data class WithGreeting(val name: String, val first: Boolean, val inner: OrderReply) : OrderReply
 
+    /** "Um gás" (acabou) e logo "uma água": o aviso do que acabou vem na frente da tela seguinte. */
+    data class WithSoldOut(val items: String, val inner: OrderReply) : OrderReply
+
     /** Aviso de privacidade para quem a loja já conhecia pelo nome e por isso não passou pela pergunta dele. */
     data class WithPrivacyNotice(val inner: OrderReply) : OrderReply
 
