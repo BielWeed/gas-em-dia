@@ -1,68 +1,215 @@
-# Publicar uma versão
+# Publicar uma versão do Gás em Dia
 
-O APK é assinado neste computador, com a pasta `Documents\GasEmDia-Release`. Nenhuma chave vai para o GitHub, nem como segredo do
-repositório. Publicar exige o ok do dono, a cada versão.
+Publicar exige o ok do dono, **a cada versão**. O APK é assinado neste computador. Nenhuma chave vai para o GitHub, nem como segredo do
+repositório.
 
-Chave pública que está dentro dos aparelhos: a de `$ChavePublica` em `scripts/canal-atualizacao.ps1`, igual a
-`chave-atualizacao.pub` da pasta. Trocar essa chave depois da primeira venda deixa os celulares sem atualização.
+| O quê | Onde |
+|---|---|
+| Chaves de publicação | `Documents\GasEmDia-Release`, fora do git: `release.keystore` e `keystore.properties` assinam o APK; `chave-atualizacao.pk8` assina o manifesto; `chave-atualizacao.pub` é a única parte pública. Não abrir, colar em conversa nem subir. Cópia da pasta inteira em pen drive. |
+| Chave de ativação | `Documents\GasEmDia-Licencas`. Outra coisa: a publicação não mexe nela. |
+| Canal | `https://raw.githubusercontent.com/BielWeed/gas-em-dia/canal-atualizacao/manifest.json` |
+| APK | `https://github.com/BielWeed/gas-em-dia/releases/download/v<versão>/android-app-release.apk` |
 
-Assinatura do aplicativo (SHA-256 do certificado), sempre a mesma:
-`927e8e025d42df3030f4ede1fa3c59c37a2e656506b0d4b650a1ed23d295ccfe`
+**Valores públicos de conferência.** Se algum não bater, pare:
 
-## Passos
+- certificado que assina o APK (SHA-256): `927e8e025d42df3030f4ede1fa3c59c37a2e656506b0d4b650a1ed23d295ccfe`
+- chave pública do canal: a de `$ChavePublica` em `scripts\canal-atualizacao.ps1`, igual a `chave-atualizacao.pub`
 
-1. Suba `versionCode` e `versionName` em `android-app/build.gradle.kts`, envie e espere o CI verde e a revisão nesse commit.
-2. Monte do zero, com a árvore limpa nesse commit:
+O endereço do canal está gravado nos aparelhos: **não renomeie o repositório nem o torne privado**, senão as atualizações param em silêncio.
 
-   ```powershell
-   $env:GAS_EM_DIA_RELEASE_DIR = "$env:USERPROFILE\Documents\GasEmDia-Release"
-   ```
+Os comandos são do Windows PowerShell 5.1, um bloco por vez, na pasta do projeto, com a árvore limpa no commit que vai ao ar.
 
-   ```powershell
-   .\gradlew.bat --no-daemon clean :android-app:assembleRelease
-   ```
+## 0. Antes de começar
 
-3. Copie `android-app-release.apk` e `output-metadata.json` de `android-app\build\outputs\apk\release` para uma pasta sem espaço no
-   caminho, como `C:\rt\gas\v1.0.1`. Ensaie esse mesmo arquivo: instalar por cima da versão no ar, com dados e ativação, e conferir
-   que nada se perdeu. Não monte de novo depois do ensaio.
-4. Crie a Release `v<versão>` no commit conferido, só com o `android-app-release.apk` ensaiado. Baixe de volta e compare o SHA-256.
-5. Assine e envie o canal, um comando de cada vez:
+- `versionCode` maior que o do canal, CI verde e revisão aprovada nesse commit.
 
-   ```powershell
-   .\scripts\canal-atualizacao.ps1 -Passo assinar -Modo publicar -Versao 1.0.1 -Pasta C:\rt\gas\v1.0.1
-   ```
+```powershell
+$v   = '1.0.1'                        # a versao NOVA
+$rel = "$env:USERPROFILE\Documents\GasEmDia-Release"
+$out = "C:\rt\gas\v$v"                # pasta de trabalho, sem espaco no caminho
+New-Item -ItemType Directory -Force $out | Out-Null
+```
 
-   ```powershell
-   .\scripts\canal-atualizacao.ps1 -Passo enviar -Modo publicar -Versao 1.0.1 -Pasta C:\rt\gas\v1.0.1
-   ```
+## 1. Gerar o APK assinado
 
-6. Confira no ar: o manifesto em `https://raw.githubusercontent.com/BielWeed/gas-em-dia/canal-atualizacao/manifest.json` (demora até
-   5 minutos) e o SHA-256 do APK baixado da Release. Depois atualize um celular pela tela do aplicativo.
+```powershell
+if (-not $rel -or -not $out) {
+  'PARE: rode o bloco do passo 0 antes.'
+} else {
+  $env:GAS_EM_DIA_RELEASE_DIR = $rel
+  if (Test-Path "$out\android-app-release.apk") { Remove-Item -Force "$out\android-app-release.apk" }
+  if (Test-Path "$out\output-metadata.json") { Remove-Item -Force "$out\output-metadata.json" }
+  .\gradlew.bat --no-daemon clean :android-app:assembleRelease
+  if ($LASTEXITCODE -eq 0) {
+    Copy-Item -Force android-app\build\outputs\apk\release\android-app-release.apk $out
+    Copy-Item -Force android-app\build\outputs\apk\release\output-metadata.json $out
+  } else {
+    'PARE: o build falhou; nada foi copiado.'
+  }
+}
+```
+
+## 2. Conferir o APK e ensaiar
+
+```powershell
+& "$env:ANDROID_HOME\build-tools\34.0.0\apksigner.bat" verify --verbose --print-certs "$out\android-app-release.apk"
+Get-FileHash "$out\android-app-release.apk" -Algorithm SHA256
+```
+
+Tem de aparecer `Verifies`, um signatário só, e o certificado da tabela acima. Com outro certificado, quem instalar nunca mais atualiza.
+
+Ensaie **esse mesmo arquivo** por cima da versão que está no ar, com dados e ativação. Não monte de novo depois do ensaio.
+
+## 3. Assinar o manifesto
+
+Faça os passos 3, 4 e 5 de uma vez só: o manifesto leva a hora da assinatura. Nada é enviado aqui.
+
+```powershell
+.\scripts\canal-atualizacao.ps1 -Passo assinar -Modo publicar -Versao $v -Pasta $out
+```
+
+Na **primeira versão** ainda não existe canal: no lugar deste passo, siga "Só na primeira versão".
+
+## 4. Criar a Release com o APK
+
+Primeiro o APK, depois o manifesto: o contrário oferece uma atualização que não baixa.
+
+```powershell
+if (-not $v -or -not $out) {
+  'PARE: rode o bloco do passo 0 antes.'
+} else {
+  $global:LASTEXITCODE = 1
+  $saidaView = & gh release view "v$v" --repo BielWeed/gas-em-dia 2>&1
+  $codigoView = $LASTEXITCODE
+  if ($codigoView -eq 0) {
+    "PARE: a Release v$v ja existe e NAO foi trocada. O passo 5 confere se o APK dela e o do manifesto."
+  } elseif (($saidaView -join "`n") -match 'release not found|\bHTTP 404\b') {
+    $global:LASTEXITCODE = 1
+    gh release create "v$v" "$out\android-app-release.apk" --repo BielWeed/gas-em-dia --title "Gas em Dia $v" --notes "Versao $v"
+    if ($LASTEXITCODE -ne 0) { 'PARE: a Release nao foi criada. Nao siga para o passo 5.' }
+  } else {
+    "PARE: nao foi possivel consultar a Release v$v (erro diferente de 404). Nada foi criado."
+    $saidaView
+  }
+}
+```
+
+A etiqueta da Release nasce no topo do ramo principal: o commit conferido precisa estar lá antes.
+
+## 5. Enviar o manifesto
+
+```powershell
+.\scripts\canal-atualizacao.ps1 -Passo enviar -Modo publicar -Versao $v -Pasta $out
+```
+
+Qualquer coisa fora do lugar termina em `PARE: ...` sem enviar. Se o envio for recusado, volte ao passo 3. **Nunca** use `--force`.
+
+## 6. Conferir no ar
+
+O GitHub guarda a cópia antiga por até uns 5 minutos.
+
+```powershell
+$assinado = "$out\manifest.json"
+```
+
+```powershell
+if (-not $assinado -or -not (Test-Path $assinado)) {
+  'PARE: aponte $assinado para o manifesto que foi enviado.'
+} else {
+  $no_ar = (Invoke-WebRequest "https://raw.githubusercontent.com/BielWeed/gas-em-dia/canal-atualizacao/manifest.json" -UseBasicParsing).Content
+  if ($no_ar.Trim() -eq (Get-Content $assinado -Raw).Trim()) { 'IGUAL: o canal esta com este manifesto' } else { 'DIFERENTE: esperar o cache e repetir' }
+}
+```
+
+Depois, num celular com a versão anterior: **Instalação › Atualizações › Procurar atualização**.
 
 ## Só na primeira versão (1.0.0)
 
-Ainda não existe canal, e o script do passo 5 precisa de um. No lugar do passo 5, assine com `--primeira`:
+Crie a Release (passo 4) e assine com `--primeira`. Esta forma não tem as travas do script: confira a hora do computador, a versão no
+endereço e a data de validade que a ferramenta mostra.
 
 ```powershell
-.\gradlew.bat --no-daemon :license-tool:run "--args=atualizacao-manifesto --primeira --apk C:/rt/gas/v1.0.0/android-app-release.apk --metadata C:/rt/gas/v1.0.0/output-metadata.json --url https://github.com/BielWeed/gas-em-dia/releases/download/v1.0.0/android-app-release.apk --dias 120 --chave-publica <a de chave-atualizacao.pub> --saida C:/rt/gas/v1.0.0/manifest.json --pasta C:/Users/<usuario>/Documents/GasEmDia-Release"
+if (-not $v -or -not $out -or -not $rel) {
+  'PARE: rode o bloco do passo 0 antes, com $v = 1.0.0.'
+} else {
+  $o = $out -replace '\\', '/'; $r = $rel -replace '\\', '/'; $pub = (Get-Content "$rel\chave-atualizacao.pub" -Raw).Trim()
+  .\gradlew.bat --no-daemon :license-tool:run "--args=atualizacao-manifesto --primeira --apk $o/android-app-release.apk --metadata $o/output-metadata.json --url https://github.com/BielWeed/gas-em-dia/releases/download/v$v/android-app-release.apk --dias 120 --chave-publica $pub --saida $o/manifest.json --pasta $r"
+}
 ```
 
-Crie então o ramo `canal-atualizacao`, sem histórico e só com o `manifest.json` na raiz. Da 1.0.1 em diante, `--primeira` não se usa.
+Crie então o ramo `canal-atualizacao`, sem histórico e só com esse `manifest.json` na raiz, e siga no passo 6. Faça isso **antes** de
+entregar o primeiro APK: sem canal, quem toca em "Procurar atualização" lê que a internet falhou. Da 1.0.1 em diante, `--primeira` não se usa.
 
 ## Quem tem o aplicativo de teste
 
-O de teste tem outra assinatura: o Android não instala o de venda por cima. A troca é salvar a cópia de segurança, **conferir que o
-arquivo está na pasta Downloads**, desinstalar, instalar o de venda e restaurar. Desinstalar apaga tudo o que não estiver na cópia.
-A ativação não vem junto, e o código do aparelho muda com a assinatura: é preciso gerar um código de ativação novo.
+O de teste tem outra assinatura, e o Android não instala o de venda por cima. A troca, na ordem:
+
+1. No de teste: **Instalação › Cópia de segurança › Fazer cópia agora**, salvando em Downloads.
+2. **Só siga com a mensagem "Dados exportados no arquivo escolhido."** Se ela disser que algo ficou de fora, pare: desinstalar perderia essa parte.
+3. Guarde uma segunda cópia do arquivo fora do celular.
+4. Desinstale o de teste, instale o de venda e use **Restaurar cópia** com o arquivo.
+5. Dê de novo as permissões e ligue o robô: ele volta pausado.
+
+A ativação **não** volta. O código do aparelho muda junto com a assinatura: gere um código de ativação novo. Da versão de venda em diante
+isso não se repete, nem reinstalando no mesmo celular.
+
+## Reassinar a mesma versão
+
+O manifesto vale até a data que a ferramenta mostrou, cerca de 119 dias. Sem versão nova nesse prazo, reassine a que está no ar, com o ok do dono:
+
+```powershell
+$v = '1.0.1'
+$pasta = Join-Path $env:SystemDrive 'rt\gas\reassinatura'
+.\scripts\canal-atualizacao.ps1 -Passo assinar -Modo reassinar -Versao $v -Pasta $pasta
+```
+
+```powershell
+.\scripts\canal-atualizacao.ps1 -Passo enviar -Modo reassinar -Versao $v -Pasta $pasta
+```
+
+Para o passo 6: `$assinado = "$pasta\reassinar\manifest.json"`.
 
 ## Retirar uma versão ruim
 
-- **R0.** Apague a Release da versão ruim.
-- **R1.** Use `-Modo retirar` com a versão boa anterior, primeiro `-Passo assinar` e depois `-Passo enviar`.
+Quem já instalou continua com ela: o conserto é uma versão nova, com número maior. Para os outros, ofereça de novo a anterior. **Nunca** use
+`git revert` no canal: o carimbo antigo é recusado pelos aparelhos.
 
-O canal exige um carimbo mais novo, então `git revert` no ramo do canal não funciona. Quem já instalou a ruim precisa de uma versão
-nova, com número maior.
+```powershell
+$retirada = '1.0.2'                   # a ruim
+$ant   = '1.0.1'                      # a boa anterior, que tem Release
+$base  = Join-Path $env:SystemDrive 'rt\gas\retirada'
+```
 
-## O manifesto vence em 120 dias
+**R0.** Apague a Release da ruim, antes de tudo:
 
-Sem versão nova nesse prazo, use `-Modo reassinar` com a versão que está no ar.
+```powershell
+if (-not $retirada) { 'PARE: rode o bloco de preparo da retirada.' } else { gh release delete "v$retirada" --repo BielWeed/gas-em-dia --cleanup-tag --yes }
+```
+
+**R1.** Assine:
+
+```powershell
+.\scripts\canal-atualizacao.ps1 -Passo assinar -Modo retirar -Versao $ant -Pasta $base
+```
+
+**R2.** Envie logo em seguida:
+
+```powershell
+.\scripts\canal-atualizacao.ps1 -Passo enviar -Modo retirar -Versao $ant -Pasta $base
+```
+
+**R3.** Confira com o passo 6, usando `$assinado = "$base\retirada\manifest.json"`.
+
+## Testar o script de publicação
+
+Depois de mexer no script ou neste roteiro. Não usa rede nem chave de verdade, e tem de terminar em `FALHAS: 0`:
+
+```powershell
+.\gradlew.bat --no-daemon :license-tool:assemble
+.\scripts\testar-canal-atualizacao.ps1
+```
+
+## Se as chaves se perderem
+
+Sem `release.keystore`, nenhum cliente atualiza sem desinstalar. Sem `chave-atualizacao.pk8`, os aparelhos deixam de receber atualização.
+Nenhuma das duas pode ser refeita: a cópia em pen drive faz parte da publicação.

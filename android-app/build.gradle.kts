@@ -203,6 +203,18 @@ if (!playBuild && wantsReleaseBuild && releaseUpdatePublicKey.isEmpty()) {
             "restaure a cópia de segurança (pen drive) dessa pasta. Não crie outra chave: os aparelhos instalados recusam.",
     )
 }
+// A trava acima só conhece o Barber Flow. Com a pasta de outro app irmão (Adega, Lava, Rango...) o build sairia com a
+// assinatura e a chave erradas, e quem instalasse nunca mais atualizaria. Vale para o canal de verdade; o ensaio troca a URL.
+if (!playBuild && wantsReleaseBuild && envUpdateManifestUrl.isEmpty()) {
+    val channelPublicKey = Regex("""(?m)^.ChavePublica = '([^']+)'""")
+        .find(rootProject.file("scripts/canal-atualizacao.ps1").readText())?.groupValues?.get(1)
+    if (releaseUpdatePublicKey != channelPublicKey) {
+        throw GradleException(
+            "A chave pública de atualização desta pasta não é a do Gás em Dia (scripts/canal-atualizacao.ps1). " +
+                "Confira se GAS_EM_DIA_RELEASE_DIR aponta para a pasta GasEmDia-Release, e não para a de outro aplicativo.",
+        )
+    }
+}
 
 android {
     namespace = "com.barberflow.app"
