@@ -82,10 +82,13 @@ class CanceladoDuranteAGravacaoTest : OwnerNoticeHarness() {
 
     private fun proc(
         pacing: ReplyPacing = ReplyPacing.None,
+        adapter: MessagingAdapter = fake,
+        notificationDismissed: suspend () -> Boolean = { false },
         snapshotCurrent: suspend () -> Boolean = { true },
     ) = OperationalMessageProcessor(
         db = db,
-        adapter = fake,
+        adapter = adapter,
+        notificationDismissed = notificationDismissed,
         enabled = { true },
         now = { t },
         settings = settings,
@@ -179,11 +182,15 @@ class CanceladoDuranteAGravacaoTest : OwnerNoticeHarness() {
     }
 
     /** Encerra o serviço no instante em que a confirmação é cancelada no banco. */
-    private suspend fun stopWhileCancelling(action: suspend () -> Unit) {
+    private suspend fun stopWhileCancelling(action: suspend () -> Unit) =
+        stopWhileWriting("UPDATE outbox SET state='CANCELLED'", "CANCELLED", action)
+
+    /** Encerra o serviço no instante do comando [command], que deixa a confirmação em [finalState]. */
+    private suspend fun stopWhileWriting(command: String, finalState: String, action: suspend () -> Unit) {
         val service = CoroutineScope(Job() + Dispatchers.IO)
         var held = false
         onSql = { sql ->
-            if (!held && sql.startsWith("UPDATE outbox SET state='CANCELLED'") && db.inTransaction()) {
+            if (!held && sql.startsWith(command) && db.inTransaction()) {
                 held = true
                 service.cancelAndHold()
             }
@@ -192,7 +199,7 @@ class CanceladoDuranteAGravacaoTest : OwnerNoticeHarness() {
         onSql = {}
         assertTrue("o cancelamento precisa cair dentro da gravação", held)
         waitLooseTransaction()
-        assertEquals("CANCELLED", db.dao().outboxMessage("reply:conf")?.state)
+        assertEquals(finalState, db.dao().outboxMessage("reply:conf")?.state)
         assertEquals("o dono precisa saber que a confirmação não saiu", 1, settings.dismissedConfirmationWarnings.size)
     }
 
@@ -210,6 +217,90 @@ class CanceladoDuranteAGravacaoTest : OwnerNoticeHarness() {
             val confirm = confirmationStaysQueued()
             t += 2 * 60 * 60_000L
             stopWhileCancelling { proc().process(confirm) }
+        }
+    }
+
+    private fun unavailable(reason: String, onSend: () -> Unit = {}) = object : MessagingAdapter {
+        override suspend fun send(conversationId: String, body: String): SendResult {
+            onSend()
+            return SendResult.Unavailable(reason)
+        }
+    }
+
+    /** A próxima tentativa de enviar a confirmação é a última. */
+    private fun onlyOneAttemptLeft() =
+        db.openHelper.writableDatabase.execSQL("UPDATE outbox SET attempts = 2 WHERE id = 'reply:conf'")
+
+    @Test(timeout = 30_000)
+    fun `confirmacao que falhou na ultima tentativa avisa o dono mesmo com o servico encerrado`() {
+        runBlocking {
+            val confirm = confirmationStaysQueued()
+            onlyOneAttemptLeft()
+            stopWhileWriting("UPDATE outbox SET state=?", "FAILED") {
+                proc(adapter = unavailable("sem notificação")).process(confirm)
+            }
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `confirmacao recusada pelo limite de envio avisa o dono mesmo com o servico encerrado`() {
+        runBlocking {
+            val confirm = confirmationStaysQueued()
+            stopWhileWriting("UPDATE outbox SET state=?", "CANCELLED") {
+                proc(adapter = unavailable(MessagingSettings.RATE_LIMIT_UNAVAILABLE_REASON)).process(confirm)
+            }
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `confirmacao cancelada com a conversa pausada avisa o dono mesmo com o servico encerrado`() {
+        runBlocking {
+            val confirm = confirmationStaysQueued()
+            stopWhileCancelling {
+                proc(pacing = ReplyPacing {
+                    db.openHelper.writableDatabase.execSQL("UPDATE messaging_bindings SET paused = 1")
+                }).process(confirm)
+            }
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `confirmacao que falhou avisa o dono se o servico parar enquanto confere a notificacao`() {
+        runBlocking {
+            val confirm = confirmationStaysQueued()
+            onlyOneAttemptLeft()
+            var valid = true
+            val service = CoroutineScope(Job() + Dispatchers.IO)
+            var checked = false
+            val processor = proc(
+                adapter = unavailable("sem notificação") { valid = false },
+                notificationDismissed = {
+                    checked = true
+                    service.cancel()
+                    awaitCancellation()
+                },
+                snapshotCurrent = { valid },
+            )
+            service.launch { processor.process(confirm) }.join()
+            assertTrue("o serviço precisa parar durante a conferência", checked)
+            assertEquals("FAILED", db.dao().outboxMessage("reply:conf")?.state)
+            assertEquals("o dono precisa saber que a confirmação não saiu", 1, settings.dismissedConfirmationWarnings.size)
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `servico encerrado com a confirmacao ainda na fila nao avisa a toa`() {
+        runBlocking {
+            val confirm = confirmationStaysQueued()
+            val service = CoroutineScope(Job() + Dispatchers.IO)
+            service.launch {
+                proc(pacing = ReplyPacing {
+                    service.cancel()
+                    awaitCancellation()
+                }).process(confirm)
+            }.join()
+            assertEquals("PENDING", db.dao().outboxMessage("reply:conf")?.state)
+            assertTrue(settings.dismissedConfirmationWarnings.isEmpty())
         }
     }
 }

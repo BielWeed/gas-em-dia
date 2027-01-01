@@ -77,6 +77,9 @@ class OperationalMessageProcessor(
     // avisos `OrderAlerts` pós-commit (ainda sob `DataMaintenanceLock.processingMutex`), nunca dentro da transação nem após rollback.
     private val onClientErasedOrders: (List<String>) -> Unit = {},
 ) {
+    /** O despacho em andamento, para avisar o dono se o serviço for encerrado no meio. Só se mexe sob [processorMutex]. */
+    private var dispatching: DispatchState? = null
+
     /** Linha de outbox preservada de um balão anterior (ex.: lista reconstruída ou pergunta do nome) tentada neste lote. */
     @Volatile
     internal var lastCarriedOutboxId: String? = null
@@ -113,100 +116,136 @@ class OperationalMessageProcessor(
         check(!DataMaintenanceLock.isHoldingProcessingLock(coroutineContext)) {
             "OperationalMessageProcessor.process não pode rodar dentro de withProcessingIfIdle"
         }
-        return processorMutex.withLock<SendResult?> outerLock@{
-            val phaseA = DataMaintenanceLock.withProcessingIfIdle<PhaseAResult> phaseALock@{
-                val capturedEpoch = DataMaintenanceLock.currentMaintenanceEpoch
-                runPhaseA(
-                    capturedEpoch = capturedEpoch,
-                    batch = batch,
-                    receivedAt = receivedAt,
-                    carriedOwnEvents = carriedOwnEvents,
-                )
-            } ?: return@outerLock null
-
-            var step: DispatchStep = when (phaseA) {
-                is PhaseAResult.Step -> phaseA.step
-                is PhaseAResult.ReadAgenda -> {
-                    val agenda = lerFonteContatos(phaseA.pedido)
-                    withProcessingSameEpoch(phaseA.capturedEpoch) {
-                        val recheckedEnabled = enabled()
-                        if (!recheckedEnabled && listenerDroppedWhileOn()) {
-                            pauseForOwnerSpeechOfStaleBatch(
-                                batch.identityHash,
-                                batch.displayLabel,
-                                phaseA.eventsAndCarried.filter { it.own },
-                                phaseA.currentTime,
-                            )
-                            return@withProcessingSameEpoch DispatchStep.Finished(null)
-                        }
-                        val recheckedNeedsObserve = recheckedEnabled && (
-                            phaseA.events.any { !it.own && routable(it) } ||
-                                phaseA.bindings.get(batch.identityHash) != null
-                            )
-                        if (recheckedNeedsObserve) {
-                            runObserveWithLabelBlockDelivery(
-                                batch = batch,
-                                bindings = phaseA.bindings,
-                                currentTime = phaseA.currentTime,
-                                agenda = agenda,
-                                observedLeftWaiting = phaseA.observedLeftWaiting,
-                                labelBlockedClientIdRef = phaseA.labelBlockedClientIdRef,
-                                labelBlockedConfirmationsRef = phaseA.labelBlockedConfirmationsRef,
-                            )
-                        }
-                        continueAfterObserveCheck(
-                            capturedEpoch = phaseA.capturedEpoch,
-                            batch = batch,
-                            currentTime = phaseA.currentTime,
-                            blindFrom = phaseA.blindFrom,
-                            blindUntil = phaseA.blindUntil,
-                            blindOverdueEvents = phaseA.blindOverdueEvents,
-                            events = phaseA.events,
-                            carriedOwn = phaseA.carriedOwn,
-                            carriedOwnEvents = carriedOwnEvents,
-                            eventsAndCarried = phaseA.eventsAndCarried,
-                            expiredOutboxIds = phaseA.expiredOutboxIds,
-                            wasEnabled = recheckedEnabled,
-                            bindings = phaseA.bindings,
-                            observedLeftWaiting = phaseA.observedLeftWaiting,
-                        )
-                    } ?: DispatchStep.Finished(null)
-                }
+        return processorMutex.withLock {
+            dispatching = null
+            try {
+                processSerialized(batch, receivedAt, carriedOwnEvents)
+            } catch (cancelled: CancellationException) {
+                dispatching?.let { warnLostConfirmationsAfterCancellation(it, cancelled) }
+                throw cancelled
+            } finally {
+                dispatching = null
             }
-
-            var result: SendResult? = null
-            while (true) {
-                step = when (val current = step) {
-                    is DispatchStep.Finished -> {
-                        result = current.result
-                        break
-                    }
-                    is DispatchStep.NeedsPacing -> {
-                        // Espera fora de processingMutex (mantendo processorMutex) e antes de reivindicar a linha da outbox.
-                        replyPacing.beforeSend()
-                        withProcessingSameEpoch(current.state.capturedEpoch) {
-                            continueDispatchLoop(
-                                state = current.state,
-                                startIndex = current.index,
-                                pacedNow = true,
-                                batch = batch,
-                            )
-                        } ?: DispatchStep.Finished(current.state.finalResult)
-                    }
-                    is DispatchStep.NeedsDismissedCheck -> {
-                        val dismissed = notificationDismissed()
-                        withProcessingSameEpoch(current.state.capturedEpoch) {
-                            handleDismissedCheckResult(
-                                check = current,
-                                dismissed = dismissed,
-                                batch = batch,
-                            )
-                        } ?: DispatchStep.Finished(current.state.finalResult)
-                    }
-                }
-            }
-            result
         }
+    }
+
+    /**
+     * Serviço encerrado no meio do despacho: a confirmação que já ficou FAILED ou CANCELLED no banco não volta para a fila e
+     * ninguém mais a procura, então o aviso ao dono sai agora. A que continua PENDING segue o caminho de sempre.
+     */
+    private suspend fun warnLostConfirmationsAfterCancellation(state: DispatchState, cancelled: CancellationException) {
+        withContext(NonCancellable) {
+            try {
+                withProcessingSameEpoch(state.capturedEpoch) {
+                    val lost = state.items.filter { it.isConfirmation }
+                        .flatMap { it.confirmationIds.ifEmpty { listOf(it.outboxId) } }
+                        .mapNotNull { db.dao().outboxMessage(it) }
+                        .filter { it.state == "FAILED" || it.state == "CANCELLED" }
+                    warnUnsentConfirmations(state.expectedClient, lost, state.erasedClientIdSet)
+                }
+            } catch (error: Exception) {
+                addSuppressedToSameClassRoot(cancelled, error)
+            }
+        }
+    }
+
+    private suspend fun processSerialized(
+        batch: OperationalBatch,
+        receivedAt: Map<String, Long>,
+        carriedOwnEvents: List<OperationalEvent>,
+    ): SendResult? {
+        val phaseA = DataMaintenanceLock.withProcessingIfIdle<PhaseAResult> phaseALock@{
+            val capturedEpoch = DataMaintenanceLock.currentMaintenanceEpoch
+            runPhaseA(
+                capturedEpoch = capturedEpoch,
+                batch = batch,
+                receivedAt = receivedAt,
+                carriedOwnEvents = carriedOwnEvents,
+            )
+        } ?: return null
+
+        var step: DispatchStep = when (phaseA) {
+            is PhaseAResult.Step -> phaseA.step
+            is PhaseAResult.ReadAgenda -> {
+                val agenda = lerFonteContatos(phaseA.pedido)
+                withProcessingSameEpoch(phaseA.capturedEpoch) {
+                    val recheckedEnabled = enabled()
+                    if (!recheckedEnabled && listenerDroppedWhileOn()) {
+                        pauseForOwnerSpeechOfStaleBatch(
+                            batch.identityHash,
+                            batch.displayLabel,
+                            phaseA.eventsAndCarried.filter { it.own },
+                            phaseA.currentTime,
+                        )
+                        return@withProcessingSameEpoch DispatchStep.Finished(null)
+                    }
+                    val recheckedNeedsObserve = recheckedEnabled && (
+                        phaseA.events.any { !it.own && routable(it) } ||
+                            phaseA.bindings.get(batch.identityHash) != null
+                        )
+                    if (recheckedNeedsObserve) {
+                        runObserveWithLabelBlockDelivery(
+                            batch = batch,
+                            bindings = phaseA.bindings,
+                            currentTime = phaseA.currentTime,
+                            agenda = agenda,
+                            observedLeftWaiting = phaseA.observedLeftWaiting,
+                            labelBlockedClientIdRef = phaseA.labelBlockedClientIdRef,
+                            labelBlockedConfirmationsRef = phaseA.labelBlockedConfirmationsRef,
+                        )
+                    }
+                    continueAfterObserveCheck(
+                        capturedEpoch = phaseA.capturedEpoch,
+                        batch = batch,
+                        currentTime = phaseA.currentTime,
+                        blindFrom = phaseA.blindFrom,
+                        blindUntil = phaseA.blindUntil,
+                        blindOverdueEvents = phaseA.blindOverdueEvents,
+                        events = phaseA.events,
+                        carriedOwn = phaseA.carriedOwn,
+                        carriedOwnEvents = carriedOwnEvents,
+                        eventsAndCarried = phaseA.eventsAndCarried,
+                        expiredOutboxIds = phaseA.expiredOutboxIds,
+                        wasEnabled = recheckedEnabled,
+                        bindings = phaseA.bindings,
+                        observedLeftWaiting = phaseA.observedLeftWaiting,
+                    )
+                } ?: DispatchStep.Finished(null)
+            }
+        }
+
+        var result: SendResult? = null
+        while (true) {
+            step = when (val current = step) {
+                is DispatchStep.Finished -> {
+                    result = current.result
+                    break
+                }
+                is DispatchStep.NeedsPacing -> {
+                    // Espera fora de processingMutex (mantendo processorMutex) e antes de reivindicar a linha da outbox.
+                    replyPacing.beforeSend()
+                    withProcessingSameEpoch(current.state.capturedEpoch) {
+                        continueDispatchLoop(
+                            state = current.state,
+                            startIndex = current.index,
+                            pacedNow = true,
+                            batch = batch,
+                        )
+                    } ?: DispatchStep.Finished(current.state.finalResult)
+                }
+                is DispatchStep.NeedsDismissedCheck -> {
+                    val dismissed = notificationDismissed()
+                    withProcessingSameEpoch(current.state.capturedEpoch) {
+                        handleDismissedCheckResult(
+                            check = current,
+                            dismissed = dismissed,
+                            batch = batch,
+                        )
+                    } ?: DispatchStep.Finished(current.state.finalResult)
+                }
+            }
+        }
+        return result
     }
 
     private suspend fun <T> withProcessingSameEpoch(
@@ -742,6 +781,7 @@ class OperationalMessageProcessor(
                     erasedClientIdSet = txResult.erasedClientIds.toSet(),
                     erasedExclusiveConversationIds = txResult.erasedExclusiveConversationIds,
                 )
+                dispatching = state
                 continueDispatchLoop(
                     state = state,
                     startIndex = 0,
