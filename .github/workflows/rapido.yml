@@ -14,11 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        codigo: [antes, depois]
+        codigo: [depois]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 1687db3bfeb75a141af465ffeb4fe74cc31b39dd
+          ref: 54534a6f27e479f0e061149ddb75e358a7d64a94
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -36,7 +36,7 @@ jobs:
       - name: Testes
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :android-app:testDebugUnitTest --tests 'com.barberflow.app.messaging.CanceladoDuranteAGravacaoTest' --tests 'com.barberflow.app.messaging.RespostaPresaNoEnvioTest' --tests 'com.barberflow.app.contatos.ContatosImportacaoTest'
+          ./gradlew --no-daemon :android-app:testDebugUnitTest --tests 'com.barberflow.app.messaging.StoreRequestFullSendPathTest' --tests 'com.barberflow.app.messaging.OperationalNotificationParserTest'
       - if: always()
         run: |
           python3 - <<'PY'
