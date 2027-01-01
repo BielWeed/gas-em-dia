@@ -37,6 +37,7 @@ if (-not $rel -or -not $out) {
   'PARE: rode o bloco do passo 0 antes.'
 } else {
   $env:GAS_EM_DIA_RELEASE_DIR = $rel
+  Remove-Item Env:GAS_EM_DIA_UPDATE_MANIFEST_URL -ErrorAction SilentlyContinue   # sobra de ensaio gravaria o endereco errado
   if (Test-Path "$out\android-app-release.apk") { Remove-Item -Force "$out\android-app-release.apk" }
   if (Test-Path "$out\output-metadata.json") { Remove-Item -Force "$out\output-metadata.json" }
   .\gradlew.bat --no-daemon clean :android-app:assembleRelease
@@ -150,8 +151,8 @@ O de teste tem outra assinatura, e o Android não instala o de venda por cima. A
 4. Desinstale o de teste, instale o de venda e use **Restaurar cópia** com o arquivo.
 5. Dê de novo as permissões e ligue o robô: ele volta pausado.
 
-A ativação **não** volta. O código do aparelho muda junto com a assinatura: gere um código de ativação novo. Da versão de venda em diante
-isso não se repete, nem reinstalando no mesmo celular.
+A ativação **não** volta. O código do aparelho muda junto com a assinatura: gere um código de ativação novo. Guarde esse
+código: reinstalando o de venda no mesmo celular, é só colar o mesmo de novo.
 
 ## Reassinar a mesma versão
 
