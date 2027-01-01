@@ -126,7 +126,11 @@ Depois, num celular com a versão anterior: **Instalação › Atualizações �
 
 ## Só na primeira versão (1.0.0)
 
-Crie a Release (passo 4) e assine com `--primeira`. Esta forma não tem as travas do script: confira a hora do computador, a versão no
+**Pule o passo 1**, que montaria outro arquivo: use o APK já conferido e ensaiado, com este SHA-256 no passo 2. Se não bater, pare.
+
+`8ed619e6c753abbef273dbefddc881a63a0dfba1e1c41c19cf79f9de4909df67`
+
+Depois crie a Release (passo 4) e assine com `--primeira`. Esta forma não tem as travas do script: confira a hora do computador, a versão no
 endereço e a data de validade que a ferramenta mostra.
 
 ```powershell
@@ -138,7 +142,22 @@ if (-not $v -or -not $out -or -not $rel) {
 }
 ```
 
-Crie então o ramo `canal-atualizacao`, sem histórico e só com esse `manifest.json` na raiz, e siga no passo 6. Faça isso **antes** de
+Crie então o ramo `canal-atualizacao`, sem histórico e só com esse `manifest.json`:
+
+```powershell
+if (-not $out -or -not (Test-Path "$out\manifest.json")) {
+  'PARE: assine o manifesto antes.'
+} else {
+  $novo = "$out\canal-novo"
+  git init -q -b canal-atualizacao $novo
+  Copy-Item "$out\manifest.json" $novo
+  git -C $novo add manifest.json
+  git -C $novo commit -q -m "Canal: versao $v"
+  git -C $novo push https://github.com/BielWeed/gas-em-dia.git canal-atualizacao
+}
+```
+
+Siga no passo 6. Faça isso **antes** de
 entregar o primeiro APK: sem canal, quem toca em "Procurar atualização" lê que a internet falhou. Da 1.0.1 em diante, `--primeira` não se usa.
 
 ## Quem tem o aplicativo de teste
