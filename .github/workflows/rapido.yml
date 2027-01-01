@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: af4cd6cc73dd55117d54bb7b750e56d2934c4999
+          ref: e5c1676b02125b44e393eef567a1ccbf7b061d8b
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -32,11 +32,11 @@ jobs:
         with:
           cache-read-only: true
       - if: matrix.codigo == 'antes'
-        run: git checkout 563a588711e14604e758b1745b462b47424424a0 -- android-app/src/main
+        run: git checkout af4cd6cc73dd55117d54bb7b750e56d2934c4999 -- android-app/src/main
       - name: Testes
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :android-app:testDebugUnitTest --tests 'com.barberflow.app.messaging.CanceladoDuranteAGravacaoTest' --tests 'com.barberflow.app.messaging.RespostaPresaNoEnvioTest'
+          ./gradlew --no-daemon :android-app:testDebugUnitTest --tests 'com.barberflow.app.messaging.CanceladoDuranteAGravacaoTest' --tests 'com.barberflow.app.messaging.RespostaPresaNoEnvioTest' --tests 'com.barberflow.app.contatos.ContatosImportacaoTest'
       - if: always()
         run: |
           python3 - <<'PY'
