@@ -128,6 +128,67 @@ class OrderHuntFixesTest {
         assertEquals(setOf("2 Gás P45"), asked("me vê um gás", "na verdade são dois", "p45"))
     }
 
+    @Test
+    fun `antes do nome pergunta de preco nao muda o pedido`() {
+        fun asked(vararg texts: String) = GasPhone().apply { all(*texts, "João") }
+        for (text in listOf("quanto é a água?", "quanto fica o p45?", "vocês têm p45?", "qual o valor do p45", "e o p45?")) {
+            assertEquals(text, listOf("1 Gás P13 null"), asked("um gás", text).items)
+        }
+        for ((first, second) in listOf("quanto tá o gás?" to "e a água?", "quanto custa o p13?" to "e o p45?")) {
+            val p = asked(first, second)
+            assertTrue("$first $second ${p.items}", p.items.isEmpty())
+            assertEquals("p-gas-p13", p.state.selectedProductId)
+        }
+        assertEquals(listOf("2 Gás P13 null"), asked("quanto tá o gás?", "quero 2").items)
+        assertEquals(listOf("2 Gás P13 null"), known("gás").apply { burst("quero 2") }.items)
+    }
+
+    @Test
+    fun `antes do nome a loja com marca no produto tambem soma`() {
+        val sample = SampleRevenda.gasDoBairro()
+        val names = mapOf("p-gas-p13" to "Gás P13 Ultragaz", "p-gas-p45" to "Gás industrial P45")
+        val store = sample.copy(products = sample.products.map { it.copy(name = names[it.id] ?: it.name) })
+        fun asked(vararg texts: String) =
+            GasPhone(store).apply { all(*texts, "João") }.state.cart.map { "${it.quantity} ${it.productId}" }.toSet()
+        val water = sample.products.first { it.name.startsWith("Água") }.id
+        assertEquals(setOf("2 p-gas-p13", "1 $water"), asked("2 p13", "e uma água"))
+        assertEquals(setOf("2 p-gas-p13", "1 p-gas-p45"), asked("2 p13", "1 p45"))
+        assertEquals(setOf("1 p-gas-p13", "1 $water"), asked("um gás", "água de 20 litros"))
+        assertEquals(setOf("2 p-gas-p13"), asked("me vê um p13", "na verdade são dois"))
+        assertEquals(setOf("1 p-gas-p45"), asked("um gás", "p45"))
+    }
+
+    @Test
+    fun `antes do nome varios baloes entendidos nao chamam a loja`() {
+        val p = GasPhone().apply { all("um gás", "e uma água", "na verdade 2 gás", "mais uma água", "João") }
+        assertEquals(setOf("2 Gás P13", "2 Água 20 L"), p.state.cart.map { "${it.quantity} ${it.productName}" }.toSet())
+        assertEquals(listOf("2 Gás P13 null", "1 Água 20 L null"), GasPhone().apply { all("gás", "2 gás e uma água", "João") }.items)
+        for (text in listOf("cancela", "cancelar", "desisti")) {
+            assertEquals(text, OrderStep.ASK_NAME, GasPhone().apply { all("um gás", text) }.step)
+        }
+        val lost = GasPhone().apply { all("um gás", "blá blá blá blá 1", "um gás", "um gás", "um gás") }
+        assertEquals(OrderStep.HANDOFF, lost.step)
+    }
+
+    @Test
+    fun `escolher o p13 na lista deixa de ser suposicao`() {
+        val p = known("um gás", "tenho", "voltar", "3")
+        assertTrue(p.transcript.toString(), p.items.isEmpty())
+        p.all("1", "1", "1 p45")
+        assertEquals(p.transcript.toString(), setOf("1 Gás P13", "1 Gás P45"), p.state.cart.map { "${it.quantity} ${it.productName}" }.toSet())
+    }
+
+    @Test
+    fun `troca que nao cabe no estoque diz o que continua no pedido`() {
+        val sample = SampleRevenda.gasDoBairro()
+        val short = sample.copy(variants = sample.variants.map { if (it.productId == "p-gas-p45") it.copy(stockCount = 1) else it })
+        val p = GasPhone(short).known()
+        p.say("2 gás")
+        val reply = p.say("p45")
+        assertTrue(reply, reply.contains("Só temos *1*") && reply.contains("continua com *2x Gás P13*"))
+        assertEquals(2, p.quantityOf("Gás P13"))
+    }
+
     // ---------- 2. o segundo balão, antes da resposta sair ----------
 
     @Test

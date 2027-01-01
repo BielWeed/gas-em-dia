@@ -383,10 +383,22 @@ class OrderStateMachine(
     /** O pedido que fica guardado até o cliente dizer o nome, com o balão [text] somado; `null` = nada a guardar. */
     internal fun requestBeforeName(state: OrderConversationState, text: String, ctx: OrderTurnContext): String? {
         val first = state.firstRequest
-        val corrects = !ctx.sellsAlcohol && first != null && correctsNumber(text)
-        if (!corrects && !isRequest(text, ctx)) return null
-        if (first == null && continuesSomething(text)) return null
-        return (if (first == null) text else mergedRequest(first, text, MAX_REQUEST_LENGTH, ctx))?.take(MAX_REQUEST_LENGTH)
+        if (first == null || parseQuickOrder(first.substringBefore(NEXT_MESSAGE), ctx) == null) {
+            return text.takeIf { isRequest(it, ctx) && !continuesSomething(it) }
+        }
+        if (ctx.sellsAlcohol || text.length > MAX_REQUEST_LENGTH || first.length > MAX_REQUESTS_LENGTH) return null
+        val menu = state.copy(step = OrderStep.MAIN_MENU, firstRequest = null)
+        val before = attendRequests(first, menu, ctx) ?: return null
+        return changeOrder(before.next, text, ctx, unseen = true, adding(ctx))?.let { "$first$NEXT_MESSAGE$text" }
+    }
+
+    /** Os balões de [requests], na ordem, pelo mesmo caminho de quem escreve vários antes da resposta. `null` = o primeiro não pede nada. */
+    private fun attendRequests(requests: String, menu: OrderConversationState, ctx: OrderTurnContext): OrderDecision.Reply? {
+        val messages = requests.split(NEXT_MESSAGE)
+        val first = messages.first()
+        val shown = searchFromFirstMessage(menu, withoutGreeting(OrderInput(first), splitSmallTalk(first, registeredNames(ctx))), ctx, adding(ctx))
+            ?: return null
+        return messages.drop(1).fold(shown) { attended, text -> changeOrder(attended.next, text, ctx, unseen = true, adding(ctx)) ?: attended }
     }
 
     /** Quantidade escrita junto do pedido, tratada como se o cliente a tivesse mandado em seguida. */
@@ -1006,16 +1018,24 @@ class OrderStateMachine(
         }
         val parsed = parseOrderClientName(input.text).takeUnless { onlyTalksOfLeak(input.text) || (!ctx.sellsAlcohol && soundsLikeOrder(input.text, ctx)) }
         if (parsed == null) {
+            val request = requestBeforeName(state, input.text, ctx)
+            if (request != null && request != state.firstRequest) {
+                // Entendeu o pedido, só falta o nome: não conta como erro.
+                return OrderDecision.Reply(
+                    next = state.copy(mediaCount = 0, softErrorCount = 0, firstRequest = request),
+                    reply = OrderReply.NameBeforeRequest,
+                    unrecognizedInput = true,
+                )
+            }
             val nextInvalid = state.invalidCount + 1
             if (nextInvalid >= 3) {
                 return loopBreaker(state, ctx)
             }
-            val asked = OrderDecision.Reply(
+            return OrderDecision.Reply(
                 next = state.copy(invalidCount = nextInvalid, mediaCount = 0, softErrorCount = 0),
                 reply = OrderReply.NameInvalid,
                 unrecognizedInput = true,
-            ).rememberingRequest(input.text, ctx)
-            return if (asked.next.firstRequest == state.firstRequest) asked else asked.copy(reply = OrderReply.NameBeforeRequest)
+            )
         }
         val effects = listOf(OrderEffect.ConfirmName(parsed))
         if (ctx.customer.age18ConfirmedAt == null && !state.minorThisSession) {
@@ -1062,10 +1082,7 @@ class OrderStateMachine(
         if (ctx.sellsAlcohol) return menu
         // Quem acabou de dizer o nome já quer comprar: atende o que ele pediu antes, ou mostra logo o que a loja vende.
         val known = ctx.copy(customer = ctx.customer.copy(name = parsed, nameConfirmed = true))
-        val shown = state.firstRequest?.let { request ->
-            val talk = splitSmallTalk(request, registeredNames(known))
-            searchFromFirstMessage(menu.next, withoutGreeting(OrderInput(request), talk), known, adding(known))
-        } ?: newOrderBlocked(menu.next, known) ?: openCategories(menu.next.forNewOrder(), known, page = 0)
+        val shown = state.firstRequest?.let { attendRequests(it, menu.next, known) } ?: newOrderBlocked(menu.next, known) ?: openCategories(menu.next.forNewOrder(), known, page = 0)
         val greeted = when (val reply = shown.reply) {
             is OrderReply.WithGreeting -> reply.copy(first = true)
             is OrderReply.ChooseProduct, is OrderReply.AskQuantity, is OrderReply.AskBottleReturn, is OrderReply.WithSearchNotice,
@@ -2616,6 +2633,7 @@ internal fun openQuantityForOffer(
     state: OrderConversationState,
     ctx: OrderTurnContext,
     offer: MenuOffer,
+    fromText: Boolean = false,
 ): OrderDecision.Reply {
     val alreadyInCart = state.cart.any {
         it.productId == offer.product.id &&
@@ -2641,6 +2659,8 @@ internal fun openQuantityForOffer(
             selectedProductId = offer.product.id,
             selectedVariantId = offer.variant.id,
             selectedTemperature = offer.temperature,
+            // Escolhido na lista: o tamanho deixa de ser suposição da loja.
+            guessedProductId = state.guessedProductId.takeIf { fromText || it != offer.product.id },
             reviewedTotalCents = null,
             menu = emptyList(),
             page = 0,
@@ -3138,6 +3158,10 @@ internal fun OrderReply.showsWhatToAnswer(step: OrderStep): Boolean = when (this
 }
 
 private const val MAX_REQUEST_LENGTH = 160
+private const val MAX_REQUESTS_LENGTH = 600
+
+/** Separa os balões guardados em [OrderConversationState.firstRequest]; ninguém digita este caractere. */
+private const val NEXT_MESSAGE = '\u001E'
 private val ORDER_WORDS = setOf(
     "gas", "gaz", "glp", "agua", "aguas", "botijao", "botijoes", "butijao", "butijoes", "bujao", "bujoes", "galao", "galoes", "garrafao", "garrafoes",
     "vasilhame", "acabou", "faltou", "urgente",

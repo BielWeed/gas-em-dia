@@ -213,10 +213,13 @@ sealed interface OrderReply {
     data object QuantityInvalid : OrderReply
 
     /** Quantidade acima do limite configurado por item (`quantity_too_high`). */
-    data class QuantityTooHigh(val max: Int) : OrderReply
+    data class QuantityTooHigh(val max: Int, val stillInOrder: String = "") : OrderReply
 
-    /** Quantidade pedida acima do estoque restante da embalagem (`quantity_above_stock`). */
-    data class QuantityAboveStock(val available: Int) : OrderReply
+    /**
+     * Quantidade pedida acima do estoque restante da embalagem (`quantity_above_stock`). [stillInOrder] = o item que ele quis trocar e que
+     * continua no pedido ("2x Gás P13"); vale também em [QuantityTooHigh].
+     */
+    data class QuantityAboveStock(val available: Int, val stillInOrder: String = "") : OrderReply
 
     /** Tentativa de fechar pedido abaixo do pedido mínimo (`min_order_not_met`). */
     data class MinOrderNotMet(

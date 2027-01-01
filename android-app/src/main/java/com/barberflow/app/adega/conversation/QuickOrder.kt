@@ -295,7 +295,7 @@ private fun quickItems(
     val addsMore = more && only?.quantity != null && !price
     if (only != null && !addsMore && (only.quantity == null || price || inCart.isNotEmpty())) {
         if (inCart.isNotEmpty() && !price) return askTotal(base, only.offer, ctx)
-        val asked = openQuantityForOffer(base, ctx, only.offer)
+        val asked = openQuantityForOffer(base, ctx, only.offer, fromText = true)
         val question = asked.reply
         return when {
             question !is OrderReply.AskQuantity -> asked
@@ -347,7 +347,7 @@ internal fun addItems(
     var state = base
     var refused: WantedItem? = null
     for (item in items) {
-        val asked = openQuantityForOffer(state, ctx, item.offer)
+        val asked = openQuantityForOffer(state, ctx, item.offer, fromText = true)
         if (asked.next.step != OrderStep.QUANTITY) return asked
         val added = add(asked.next, item.quantity ?: 1)
         if (added.next.cart.none { it.productId == item.offer.product.id }) {
@@ -359,7 +359,7 @@ internal fun addItems(
     }
     // Acima do limite ou do estoque: a resposta já diz isso e espera outro número. O resto do pedido fica guardado.
     refused?.let { item ->
-        val asked = openQuantityForOffer(state, ctx, item.offer)
+        val asked = openQuantityForOffer(state, ctx, item.offer, fromText = true)
         return if (asked.next.step == OrderStep.QUANTITY) add(asked.next, item.quantity ?: 1) else asked
     }
     val cart = state.cart.flatMap { line ->

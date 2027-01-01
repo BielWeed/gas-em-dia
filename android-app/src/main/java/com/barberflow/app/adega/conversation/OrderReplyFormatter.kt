@@ -188,12 +188,14 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
             // Neste passo todo número digitado é QUANTIDADE, então "4" não vira atalho: o caminho é "0" (menu principal) e depois "4".
             joinBlocks(
                 "${prefix("⚠️ ")}Por aqui o limite é de até *${reply.max} $unitWord* por item. Para quantidades maiores, mande *0* e depois *4* para falar com a loja.",
+                stillInOrderText(reply.stillInOrder),
                 options(reply),
             )
         }
 
         is OrderReply.QuantityAboveStock -> joinBlocks(
             "${prefix("⚠️ ")}Só temos *${reply.available}*. Quantas você quer?",
+            stillInOrderText(reply.stillInOrder),
             options(reply),
         )
 
@@ -995,6 +997,8 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
             hasPrevious = hasPrevious,
         ),
     )
+
+    private fun stillInOrderText(item: String): String = if (item.isEmpty()) "" else "${prefix("🛒 ")}Seu pedido continua com *${safe(item)}*."
 
     private fun enteredText(items: List<String>, swapped: String): String {
         val entered = items.joinToString(", ") { safe(it) }

@@ -3,6 +3,7 @@ package com.barberflow.app.adega.conversation
 import com.barberflow.app.adega.domain.GoodsKind
 import com.barberflow.app.adega.domain.MenuOffer
 import com.barberflow.app.adega.domain.goods
+import com.barberflow.app.adega.domain.goodsOf
 import com.barberflow.app.adega.domain.goodsWords
 
 /*
@@ -65,10 +66,6 @@ private val STATES_ANEW = Regex("^\\s*(?:é|eh|s[aã]o|eram|seriam)\\s", RegexOp
 private fun swapsSize(text: String, said: Int?, guessed: Boolean, current: Int?): Boolean =
     saysCorrection(text) || STATES_ANEW.containsMatchIn(text) || (guessed && (said == null || current == null || said == current))
 
-/** O texto só muda a quantidade ("quero 2", "dois", "na verdade são 3")? */
-internal fun correctsNumber(text: String): Boolean =
-    correctedNumber(text) != null || listOf(GoodsKind.GAS, GoodsKind.WATER).any { numberBeforeTheScreen(text, it, current = 0) != null }
-
 /** Guarda qual gás a loja supôs; quem diz o tamanho tira a suposição. */
 internal fun OrderConversationState.guessing(items: List<WantedItem>): OrderConversationState {
     if (items.any { !it.guessed && it.offer.product.id == guessedProductId }) return copy(guessedProductId = null)
@@ -116,7 +113,12 @@ internal fun changeOrder(
     // Quem responde a pergunta do vazio não está mudando o pedido.
     if (asked != null && parseEmpties(text, asked, state.askingEmptyCount) != null) return null
 
-    if (state.step == OrderStep.QUANTITY) return items?.let { besideTheQuantity(state, it, text, ctx, add) }
+    if (state.step == OrderStep.QUANTITY) {
+        if (items != null) return besideTheQuantity(state, items, text, ctx, add)
+        val kind = ctx.catalog.products.firstOrNull { it.id == state.selectedProductId }?.let { goodsOf(it.name).kind }
+        // "Quanto tá o gás?" e logo "quero 2".
+        return if (unseen && kind != null) (correctedNumber(text, kind) ?: numberBeforeTheScreen(text, kind, current = 0))?.let { add(state, it) } else null
+    }
 
     val number = only?.let { correctedNumber(text, it.kind) }
     if (only != null && number != null) {
@@ -145,7 +147,7 @@ internal fun changeOrder(
         val checked = state.copy(afterBottle = AfterBottle.CART)
         return when {
             swapsSize(text, item.quantity, state.guessedProductId == line.productId, state.cart.quantityOf(line)) -> replaced(checked, line, item, ctx, add)
-            item.quantity == null -> openQuantityForOffer(checked, ctx, item.offer)
+            item.quantity == null -> openQuantityForOffer(checked, ctx, item.offer, fromText = true)
             else -> addItems(checked, new, fromStart = false, ctx, add).telling(new)
         }
     }
@@ -179,21 +181,22 @@ private fun besideTheQuantity(
     val productId = state.selectedProductId ?: return null
     val variantId = state.selectedVariantId ?: return null
     val asked = ctx.catalog.offer(productId, variantId, state.selectedTemperature ?: return null) ?: return null
-    if (items.any { it.offer.product.id == productId }) return items.singleOrNull()?.quantity?.let { add(state, it) }
+    if (items.singleOrNull()?.offer?.product?.id == productId) return items.single().quantity?.let { add(state, it) }
     if (items.any { state.cart.quantityOf(it.offer) > 0 }) return null
     val clean = state.copy(selectedProductId = null, selectedVariantId = null, selectedTemperature = null)
+    if (items.any { it.offer.product.id == productId }) return addItems(clean, items, fromStart = false, ctx, add)
     val other = items.singleOrNull()
     if (other != null && other.offer.goods.kind == asked.goods.kind && asked.goods.kind != GoodsKind.OTHER && !adds(text) &&
         (other.quantity == null || swapsSize(text, other.quantity, state.guessedProductId == productId, current = null))
     ) {
         // "Gás", "quero um p45": era outro tamanho, não mais um.
-        val opened = openQuantityForOffer(clean, ctx, other.offer)
+        val opened = openQuantityForOffer(clean, ctx, other.offer, fromText = true)
         val quantity = other.quantity
         return if (quantity == null || opened.next.step != OrderStep.QUANTITY) opened else add(opened.next, quantity)
     }
     val added = addItems(clean, items, fromStart = false, ctx, add)
     if (items.any { added.next.cart.quantityOf(it.offer) == 0 }) return added
-    return openQuantityForOffer(clean.copy(cart = added.next.cart), ctx, asked).telling(items)
+    return openQuantityForOffer(clean.copy(cart = added.next.cart), ctx, asked, fromText = true).telling(items)
 }
 
 /** "Um gás" e logo "p45": era outro tamanho. Se o novo não couber (estoque, limite), o de antes fica. */
@@ -206,12 +209,18 @@ private fun replaced(
 ): OrderDecision.Reply {
     val count = state.cart.quantityOf(line)
     val wanted = item.copy(quantity = item.quantity ?: count)
-    val opened = openQuantityForOffer(state.copy(cart = state.cart.filterNot { it.productId == line.productId }), ctx, item.offer)
+    val opened = openQuantityForOffer(state.copy(cart = state.cart.filterNot { it.productId == line.productId }), ctx, item.offer, fromText = true)
     if (opened.next.step == OrderStep.QUANTITY) {
         val added = add(opened.next, wanted.quantity ?: count)
         if (added.next.cart.quantityOf(item.offer) > 0) return added.telling(listOf(wanted), swapped = "${quantityPrefix(count)}${line.productName}")
     }
-    return addItems(state, listOf(wanted), fromStart = false, ctx, add)
+    val refused = addItems(state, listOf(wanted), fromStart = false, ctx, add)
+    val kept = "${quantityPrefix(count)}${line.productName}"
+    return when (val reply = refused.reply) {
+        is OrderReply.QuantityAboveStock -> refused.copy(reply = reply.copy(stillInOrder = kept))
+        is OrderReply.QuantityTooHigh -> refused.copy(reply = reply.copy(stillInOrder = kept))
+        else -> refused
+    }
 }
 
 private fun withQuantity(
@@ -223,7 +232,7 @@ private fun withQuantity(
 ): OrderDecision.Reply? {
     if (quantity < 1 || quantity == state.cart.quantityOf(line)) return null
     val offer = ctx.catalog.offer(line.productId, line.variantId, line.temperature) ?: return null
-    val opened = openQuantityForOffer(state.copy(cart = state.cart.filterNot { it.sameItemAs(line) }), ctx, offer)
+    val opened = openQuantityForOffer(state.copy(cart = state.cart.filterNot { it.sameItemAs(line) }), ctx, offer, fromText = true)
     if (opened.next.step != OrderStep.QUANTITY) return opened
     return add(opened.next, quantity).keepingFlowOf(state).tellingUnlessAsked(WantedItem(offer, quantity, swap = false))
 }
@@ -264,48 +273,5 @@ private fun List<CartLine>.quantityOf(offer: MenuOffer): Int = filter { it.produ
 private fun List<CartLine>.sameKindAs(offer: MenuOffer): CartLine? =
     filter { it.kind == offer.goods.kind && it.kind != GoodsKind.OTHER && it.productId != offer.product.id }.distinctBy { it.productId }.singleOrNull()
 
-/**
- * O pedido de quem ainda não disse o nome, com o balão [text] somado ou corrigindo o que já estava guardado em [first]. Vale a mesma
- * regra de [changeOrder]. `null` = nada a mudar.
- */
-internal fun mergedRequest(first: String, text: String, maxLength: Int, ctx: OrderTurnContext): String? {
-    val before = (parseQuickOrder(first, ctx) as? QuickOrder.Items)?.items ?: return text.takeIf { !continuesSomething(it) }
-    val only = before.singleOrNull()
-    val number = only?.let { correctedNumber(text, it.offer.goods.kind) ?: numberBeforeTheScreen(text, it.offer.goods.kind, it.quantity ?: 0) }
-    if (only != null && number != null) return requestFor(listOf(only.copy(quantity = number)), maxLength, ctx)
-    val now = (parseQuickOrder(SAME_ORDER_START.replace(text, ""), ctx) as? QuickOrder.Items)?.items ?: return null
-    var items: List<WantedItem> = before
-    for (item in now) {
-        val old = items.firstOrNull { it.offer.product.id == item.offer.product.id }
-        val otherSize = items.filter { it.offer.goods.kind == item.offer.goods.kind && it.offer.goods.kind != GoodsKind.OTHER }
-            .singleOrNull()?.takeIf { old == null && now.size == 1 && !adds(text) && swapsSize(text, item.quantity, it.guessed, it.quantity) }
-        items = when {
-            old != null -> {
-                val said = item.quantity ?: old.quantity
-                val count = if (said != null && item.quantity != null && saysMore(text)) (old.quantity ?: 1) + said else said
-                items.map { if (it === old) it.copy(quantity = count, swap = it.swap || item.swap, guessed = it.guessed && item.guessed) else it }
-            }
-            otherSize != null -> items.map { if (it === otherSize) item.copy(quantity = item.quantity ?: it.quantity) else it }
-            else -> items + item
-        }
-    }
-    return if (items == before) null else requestFor(items, maxLength, ctx)
-}
-
 /** "E uma água" sem que o robô tenha entendido o que veio antes: guardado sozinho, viraria o pedido inteiro. */
 internal fun continuesSomething(text: String): Boolean = CONTINUES.containsMatchIn(text)
-
-/** Escreve [items] de um jeito que [parseQuickOrder] lê igual; `null` = não dá. */
-private fun requestFor(items: List<WantedItem>, maxLength: Int, ctx: OrderTurnContext): String? {
-    val expected = items.map { listOf(it.offer.product.id, it.quantity ?: 1.takeIf { items.size > 1 }, it.swap) }
-    return listOf(true, false).map { keepsGuess ->
-        items.joinToString(", ") { item ->
-            val kind = if (item.offer.goods.kind == GoodsKind.WATER) "água" else "gás"
-            val name = if (item.guessed && keepsGuess) kind else item.offer.product.name
-            listOfNotNull(item.quantity?.toString(), name, "na troca".takeIf { item.swap }).joinToString(" ")
-        }
-    }.firstOrNull { request ->
-        val read = (parseQuickOrder(request, ctx) as? QuickOrder.Items)?.items
-        request.length <= maxLength && read?.map { listOf(it.offer.product.id, it.quantity, it.swap) } == expected
-    }
-}
