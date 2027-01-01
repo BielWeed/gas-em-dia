@@ -99,7 +99,8 @@ internal fun parseQuickOrder(text: String, ctx: OrderTurnContext): QuickOrder? {
     if (parseMenuNumber(text) != null || text.length > 160) return null
     val price = asksPrice(text)
     val parts = SPLIT.split(LEADING_MORE.replace(text, "")).mapNotNull { piece ->
-        val words = withoutTimeAndHouse(goodsWords(piece))
+        // "Uma água e mais um gás".
+        val words = withoutTimeAndHouse(goodsWords(LEADING_MORE.replace(piece, "")))
         if (words.isEmpty()) return@mapNotNull null
         val said = words.filterNot { it in POLITE || (price && it in ASKS_PRICE) }
         if (said.isEmpty()) return@mapNotNull null
@@ -308,6 +309,10 @@ private fun quickItems(
         }
     }
     if (price || (inCart.isNotEmpty() && !addsMore)) return null
+    if (addsMore && inCart.isNotEmpty()) {
+        val before = base.cart.filter { it.productId == only?.offer?.product?.id }.sumOf { it.quantity }
+        return applied(base, items.map { it.copy(quantity = before + (it.quantity ?: 1)) }, ctx, add)
+    }
     return addItems(base, items, fromStart, ctx, add)
 }
 
@@ -349,22 +354,22 @@ internal fun addItems(
     add: (OrderConversationState, Int) -> OrderDecision.Reply,
 ): OrderDecision.Reply {
     var state = base
-    var refused: WantedItem? = null
+    val refused = mutableListOf<Pair<WantedItem, OrderDecision.Reply>>()
     for (item in items) {
         val asked = openQuantityForOffer(state, ctx, item.offer, fromText = true)
         if (asked.next.step != OrderStep.QUANTITY) return asked
         val added = add(asked.next, item.quantity ?: 1)
         if (added.next.cart.none { it.productId == item.offer.product.id }) {
-            if (refused != null) return added
-            refused = item
+            refused += item to added
         } else {
             state = base.copy(cart = added.next.cart)
         }
     }
     // Acima do limite ou do estoque: a resposta já diz isso e espera outro número. O resto do pedido fica guardado.
-    refused?.let { item ->
+    refused.lastOrNull()?.let { (item, _) ->
         val asked = openQuantityForOffer(state, ctx, item.offer, fromText = true)
-        return if (asked.next.step == OrderStep.QUANTITY) add(asked.next, item.quantity ?: 1) else asked
+        val reply = if (asked.next.step == OrderStep.QUANTITY) add(asked.next, item.quantity ?: 1) else asked
+        return reply.refusing(refused.dropLast(1))
     }
     val cart = state.cart.flatMap { line ->
         val swap = items.any { it.swap && it.offer.product.id == line.productId }

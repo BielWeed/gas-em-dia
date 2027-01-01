@@ -268,6 +268,9 @@ sealed interface OrderReply {
     /** "Um gás" (acabou) e logo "uma água": o aviso do que acabou vem na frente da tela seguinte. */
     data class WithSoldOut(val items: String, val inner: OrderReply) : OrderReply
 
+    /** Pediu dois itens e mais de um não coube no estoque ou no limite: o que não tem pergunta própria é dito na frente. */
+    data class WithRefused(val items: String, val inner: OrderReply) : OrderReply
+
     /** Aviso de privacidade para quem a loja já conhecia pelo nome e por isso não passou pela pergunta dele. */
     data class WithPrivacyNotice(val inner: OrderReply) : OrderReply
 

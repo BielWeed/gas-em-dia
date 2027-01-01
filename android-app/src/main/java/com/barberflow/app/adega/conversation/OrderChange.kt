@@ -16,6 +16,9 @@ private val COUNTING = setOf("sao", "eram", "seriam")
 private val ORDERING = setOf("quero", "queria", "manda", "mande", "me", "ve", "vou", "traz", "faz")
 private val MORE = setOf("mais", "outro", "outra", "outros", "outras", "tambem")
 private val SAME_ORDER_START = Regex("^\\s*(?:(?:na verdade|ali[aá]s|errei|corrigindo)[,:]?\\s+)?(?:(?:s[aã]o|eram|seriam|é|eh|e)\\s+)?", RegexOption.IGNORE_CASE)
+/** "Outro gás", "e outra água". */
+private val ANOTHER = Regex("^\\s*(?:e\\s+)?(?:(?:quero|manda|me v[eê])\\s+)?outr[oa]\\s+(?=\\S)", RegexOption.IGNORE_CASE)
+private val MORE_IN_THE_MIDDLE = Regex("\\smais\\s", RegexOption.IGNORE_CASE)
 private val CONTINUES = Regex("^\\s*(?:(?:e\\s+)?mais\\s|e\\s+(?:\\d|(?:uma?|dois|duas|tr[eê]s|o|a)\\s))", RegexOption.IGNORE_CASE)
 
 /** Na pergunta do vazio essas palavras falam da troca ou do vasilhame, e não de quantos o cliente quer. */
@@ -97,11 +100,12 @@ private fun numberBeforeTheScreen(text: String, kind: GoodsKind, current: Int): 
  */
 internal fun changeOrder(
     before: OrderConversationState,
-    text: String,
+    written: String,
     ctx: OrderTurnContext,
     unseen: Boolean,
     add: (OrderConversationState, Int) -> OrderDecision.Reply,
 ): OrderDecision.Reply? {
+    val text = ANOTHER.replace(written, "mais um ")
     val items = (parseQuickOrder(SAME_ORDER_START.replace(text, ""), ctx) as? QuickOrder.Items)?.items
     val state = before.guessing(items.orEmpty())
     val afterBottle = unseen && state.step in STEPS_AFTER_BOTTLE
@@ -122,7 +126,7 @@ internal fun changeOrder(
     if (asked != null && parseEmpties(text, asked, state.askingEmptyCount) != null) return null
 
     if (state.step == OrderStep.QUANTITY) {
-        if (items != null) return besideTheQuantity(state, items, text, ctx, add)
+        if (items != null) return besideTheQuantity(state, items, text, unseen, ctx, add)
         val kind = ctx.catalog.products.firstOrNull { it.id == state.selectedProductId }?.let { goodsOf(it.name).kind }
         // "Quanto tá o gás?" e logo "quero 2".
         return if (unseen && kind != null) (correctedNumber(text, kind) ?: numberBeforeTheScreen(text, kind, current = 0))?.let { add(state, it) } else null
@@ -162,27 +166,97 @@ internal fun changeOrder(
     // Com a pergunta na tela, "com água" pode ser outra conversa: só entra o que diz quantos.
     if (new.any { it.quantity == null && (!unseen || state.cart.sameKindAs(it.offer) != null) }) return null
 
-    // "2 gás e uma água" depois de "um gás": o número novo vale, e a água entra.
-    var base = state
-    var last: OrderDecision.Reply? = null
-    // "Mais um gás e uma água" soma os dois.
-    val sums = LEADING_MORE.containsMatchIn(text)
-    for (item in known) {
-        val said = (item.quantity ?: continue) + if (sums) base.cart.quantityOf(item.offer) else 0
-        if (said == base.cart.quantityOf(item.offer)) continue
-        if (!sums && (!unseen || saysMore(text))) return null
-        val changed = withQuantity(base, base.cart.first { it.productId == item.offer.product.id }, said, ctx, add) ?: return null
-        if (changed.next.cart.quantityOf(item.offer) != said) {
-            // Recusou o número: o item novo do mesmo balão entra assim mesmo.
-            if (new.isEmpty()) return changed
-            val joined = base.copy(cart = addItems(base, new, fromStart = false, ctx, add).next.cart)
-            return withQuantity(joined, joined.cart.first { it.productId == item.offer.product.id }, said, ctx, add)
-        }
-        base = changed.next
-        last = changed
+    // "2 gás e uma água" depois de "um gás": o número novo vale, e a água entra. "Mais um gás e uma água" soma os dois.
+    return applied(state, wantedTotals(state, items, text, unseen, ctx) ?: return null, ctx, add)?.keepingFlowOf(state)
+}
+
+/** Quanto deve haver de cada item; `null` = com a pergunta na tela, um número trocado sem "mais" pode ser outra conversa. */
+private fun wantedTotals(
+    state: OrderConversationState,
+    items: List<WantedItem>,
+    text: String,
+    unseen: Boolean,
+    ctx: OrderTurnContext,
+): List<WantedItem>? {
+    val sums = summedProducts(items, text, ctx)
+    val changes = items.any { item ->
+        val inCart = state.cart.quantityOf(item.offer)
+        item.offer.product.id !in sums && inCart > 0 && item.quantity != null && item.quantity != inCart
     }
-    if (new.isEmpty()) return last?.telling(known)
-    return addItems(base, new, fromStart = false, ctx, add).keepingFlowOf(state).telling(new)
+    return if (changes && !unseen) null else items.mapNotNull { it.wantedTotal(state, it.offer.product.id in sums) }
+}
+
+/** "Mais um gás e uma água" soma os dois; em "uma água e mais um gás", o "mais" é do gás. */
+private fun summedProducts(items: List<WantedItem>, text: String, ctx: OrderTurnContext): Set<String> {
+    if (LEADING_MORE.containsMatchIn(text) || (items.size == 1 && saysMore(text))) return items.map { it.offer.product.id }.toSet()
+    val after = MORE_IN_THE_MIDDLE.find(text)?.let { text.substring(it.range.last) } ?: return emptySet()
+    return (parseQuickOrder(after, ctx) as? QuickOrder.Items)?.items.orEmpty().map { it.offer.product.id }.toSet()
+}
+
+/** Quanto deve haver do item no fim; `null` = ele já está no pedido e o balão não disse quantos. */
+private fun WantedItem.wantedTotal(state: OrderConversationState, sums: Boolean): WantedItem? {
+    val inCart = state.cart.quantityOf(offer)
+    val said = quantity ?: if (inCart == 0) 1 else return null
+    return copy(quantity = if (sums) inCart + said else said)
+}
+
+/**
+ * Deixa cada item de [totals] com a quantidade dita. O que cabe entra; o que o estoque ou o limite recusa é dito, e a pergunta "quantos?"
+ * fica para o último deles. `null` = nada mudaria.
+ */
+internal fun applied(
+    state: OrderConversationState,
+    totals: List<WantedItem>,
+    ctx: OrderTurnContext,
+    add: (OrderConversationState, Int) -> OrderDecision.Reply,
+): OrderDecision.Reply? {
+    var base = state
+    val entered = mutableListOf<WantedItem>()
+    val refused = mutableListOf<Pair<WantedItem, OrderDecision.Reply>>()
+    for (item in totals) {
+        val total = item.quantity ?: continue
+        if (base.cart.quantityOf(item.offer) == total) continue
+        val tried = tried(base, item, total, ctx, add) ?: return null
+        if (tried.next.cart.quantityOf(item.offer) == total) {
+            base = base.copy(cart = tried.next.cart)
+            entered += item
+        } else {
+            refused += item to tried
+        }
+    }
+    if (refused.isEmpty()) {
+        return if (entered.isEmpty()) null else addItems(base, emptyList(), fromStart = false, ctx, add).telling(entered)
+    }
+    val last = refused.last().first
+    val asked = tried(base, last, last.quantity ?: 1, ctx, add) ?: return null
+    val stays = base.cart.distinctBy { it.productId }.joinToString(", ") { "${quantityPrefix(base.cart.quantityOf(it))}${it.productName}" }
+    return asked.keeping(stays).refusing(refused.dropLast(1))
+}
+
+private fun tried(
+    base: OrderConversationState,
+    item: WantedItem,
+    total: Int,
+    ctx: OrderTurnContext,
+    add: (OrderConversationState, Int) -> OrderDecision.Reply,
+): OrderDecision.Reply? {
+    val line = base.cart.firstOrNull { it.productId == item.offer.product.id }
+    return if (line != null) withQuantity(base, line, total, ctx, add) else addItems(base, listOf(item.copy(quantity = total)), fromStart = false, ctx, add)
+}
+
+/** Os itens que não couberam e não têm pergunta própria: "3x Água 20 L (só temos 1)". */
+internal fun OrderDecision.Reply.refusing(items: List<Pair<WantedItem, OrderDecision.Reply>>): OrderDecision.Reply {
+    val inner = reply
+    if (items.isEmpty() || inner == null) return this
+    val told = items.joinToString(", ") { (item, refusal) ->
+        val reason = when (val why = refusal.reply) {
+            is OrderReply.QuantityAboveStock -> " (só temos ${why.available})"
+            is OrderReply.QuantityTooHigh -> " (o limite é ${why.max})"
+            else -> ""
+        }
+        "${quantityPrefix(item.quantity ?: 1)}${item.offer.product.name}$reason"
+    }
+    return copy(reply = OrderReply.WithRefused(told, inner))
 }
 
 /** Com "quantos?" aberto para um item, o outro entra e a pergunta volta. */
@@ -190,6 +264,7 @@ private fun besideTheQuantity(
     state: OrderConversationState,
     items: List<WantedItem>,
     text: String,
+    unseen: Boolean,
     ctx: OrderTurnContext,
     add: (OrderConversationState, Int) -> OrderDecision.Reply,
 ): OrderDecision.Reply? {
@@ -197,9 +272,13 @@ private fun besideTheQuantity(
     val variantId = state.selectedVariantId ?: return null
     val asked = ctx.catalog.offer(productId, variantId, state.selectedTemperature ?: return null) ?: return null
     if (items.singleOrNull()?.offer?.product?.id == productId) return items.single().quantity?.let { add(state, it) }
-    if (items.any { state.cart.quantityOf(it.offer) > 0 }) return null
     val clean = state.copy(selectedProductId = null, selectedVariantId = null, selectedTemperature = null)
-    if (items.any { it.offer.product.id == productId }) return addItems(clean, items, fromStart = false, ctx, add)
+    if (items.none { state.cart.quantityOf(it.offer) > 0 } && items.any { it.offer.product.id == productId }) {
+        return addItems(clean, items, fromStart = false, ctx, add)
+    }
+    val totals = wantedTotals(clean, items, text, unseen, ctx) ?: return null
+    // O balão disse também quantos do item perguntado: não há mais o que perguntar.
+    if (items.any { it.offer.product.id == productId }) return applied(clean, totals, ctx, add)
     val other = items.singleOrNull()
     if (other != null && other.offer.goods.kind == asked.goods.kind && asked.goods.kind != GoodsKind.OTHER && !adds(text) &&
         (other.quantity == null || swapsSize(text, other.quantity, state.guessedProductId == productId, current = null))
@@ -209,9 +288,31 @@ private fun besideTheQuantity(
         val quantity = other.quantity
         return if (quantity == null || opened.next.step != OrderStep.QUANTITY) opened else add(opened.next, quantity)
     }
-    val added = addItems(clean, items, fromStart = false, ctx, add)
-    if (items.any { added.next.cart.quantityOf(it.offer) == 0 }) return added
-    return openQuantityForOffer(clean.copy(cart = added.next.cart), ctx, asked, fromText = true).telling(items)
+    return if (totals.all { clean.cart.quantityOf(it.offer) == it.quantity }) null else entering(clean, totals, asked, ctx, add)
+}
+
+/** Os itens entram um a um, cada um com o total de [totals], e a pergunta "quantos?" de [asked] volta, dizendo o que entrou e o que não coube. */
+private fun entering(
+    clean: OrderConversationState,
+    totals: List<WantedItem>,
+    asked: MenuOffer,
+    ctx: OrderTurnContext,
+    add: (OrderConversationState, Int) -> OrderDecision.Reply,
+): OrderDecision.Reply {
+    var base = clean
+    val refused = mutableListOf<Pair<WantedItem, OrderDecision.Reply>>()
+    val entered = mutableListOf<WantedItem>()
+    for (item in totals) {
+        val total = item.quantity ?: continue
+        val tried = tried(base, item, total, ctx, add) ?: continue
+        if (tried.next.cart.quantityOf(item.offer) == total) {
+            base = base.copy(cart = tried.next.cart)
+            entered += item
+        } else {
+            refused += item to tried
+        }
+    }
+    return openQuantityForOffer(base, ctx, asked, fromText = true).telling(entered).refusing(refused)
 }
 
 /** "Um gás" e logo "p45": era outro tamanho. Se o novo não couber (estoque, limite), o de antes fica. */

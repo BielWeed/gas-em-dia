@@ -121,7 +121,7 @@ class OrderStateMachine(
     private fun OrderReply.startsConversation(): Boolean =
         this is OrderReply.MainMenu || this is OrderReply.WithGreeting || this is OrderReply.WithOpenOrderNotice ||
             this is OrderReply.ChooseProduct || this is OrderReply.AskQuantity || this is OrderReply.AskBottleReturn ||
-            this is OrderReply.WithSearchNotice || this is OrderReply.WithSoldOut
+            this is OrderReply.WithSearchNotice || this is OrderReply.WithSoldOut || this is OrderReply.WithRefused
 
     /**
      * Aviso de "loja fechada" uma vez por conversa. Sem isto, cada texto recebido com a loja fechada
@@ -1104,6 +1104,7 @@ class OrderStateMachine(
             is OrderReply.ChooseProduct, is OrderReply.AskQuantity, is OrderReply.AskBottleReturn, is OrderReply.WithSearchNotice,
             is OrderReply.CartSummary, is OrderReply.QuantityTooHigh, is OrderReply.QuantityAboveStock, is OrderReply.ChooseCategory,
             is OrderReply.OpenOrdersLimit, is OrderReply.WithOpenOrderNotice, is OrderReply.WithSoldOut,
+            is OrderReply.WithRefused,
             -> OrderReply.WithGreeting(parsed, first = true, inner = reply)
             else -> reply
         }
@@ -3154,7 +3155,7 @@ internal fun OrderReply.showsWhatToAnswer(step: OrderStep): Boolean = when (this
     is OrderReply.OrderStatusReply, is OrderReply.MediaPixReceipt -> false
     // O resto é a própria tela, a pergunta feita de novo ou um aviso. Sem `else`: resposta nova tem de ser classificada aqui.
     is OrderReply.WithSideNote -> inner.showsWhatToAnswer(step)
-    is OrderReply.WithGreeting, is OrderReply.WithPrivacyNotice, is OrderReply.WithSoldOut, is OrderReply.NameBeforeRequest,
+    is OrderReply.WithGreeting, is OrderReply.WithPrivacyNotice, is OrderReply.WithSoldOut, is OrderReply.WithRefused, is OrderReply.NameBeforeRequest,
     is OrderReply.CreditHandoff,
     is OrderReply.AskName, is OrderReply.NameInvalid, is OrderReply.AskAge18, is OrderReply.MinorRestricted,
     is OrderReply.MinorNoItems, is OrderReply.NoItemsAvailable, is OrderReply.MainMenu, is OrderReply.ChooseCategory,

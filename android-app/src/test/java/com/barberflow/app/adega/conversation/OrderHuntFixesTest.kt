@@ -180,8 +180,74 @@ class OrderHuntFixesTest {
             assertEquals(listOf(2, 1), listOf(p.quantityOf("Gás P13"), p.quantityOf("Água 20 L")))
         }
         val short = withStock("p-gas-p13", 1).known().apply { all("um gás", "mais um gás e uma água") }
-        assertTrue(short.last.reply.orEmpty().contains("continua com *1 Gás P13*"))
+        assertTrue(short.last.reply.orEmpty().contains("continua com *1 Gás P13, 1 Água 20 L*"))
         assertEquals(listOf(1, 1), listOf(short.quantityOf("Gás P13"), short.quantityOf("Água 20 L")))
+    }
+
+    private fun withStocks(vararg stocks: Pair<String, Int>): GasPhone {
+        val sample = SampleRevenda.gasDoBairro()
+        val byId = stocks.toMap()
+        return GasPhone(sample.copy(variants = sample.variants.map { it.copy(stockCount = byId[it.productId] ?: it.stockCount) }))
+    }
+
+    @Test
+    fun `mais do que cabe e sempre dito no carrinho e na pergunta de quantos`() {
+        for (text in listOf("mais 2 gás", "quero mais 2 gás", "mais 60 gás")) {
+            val p = withStock("p-gas-p13", 2).known().apply { all("um gás", "tenho", "voltar") }
+            assertEquals(OrderStep.CART, p.step)
+            val reply = p.say(text)
+            assertTrue("$text: $reply", reply.contains("Só temos *2*") && reply.contains("continua com *1 Gás P13*"))
+            p.say("2")
+            assertEquals(text, 2, p.quantityOf("Gás P13"))
+        }
+        val water = withStock("p-gas-p13", 2).known().apply { all("um gás", "tenho", "voltar", "água") }
+        if (water.step == OrderStep.QUANTITY) {
+            val reply = water.say("mais 2 gás")
+            assertTrue(reply, reply.contains("Não coloquei: *3x Gás P13 (só temos 2)*") && reply.contains("Água 20 L"))
+            water.say("2")
+            assertEquals(listOf(1, 2), listOf(water.quantityOf("Gás P13"), water.quantityOf("Água 20 L")))
+        } else {
+            throw AssertionError(water.transcript.toString())
+        }
+    }
+
+    @Test
+    fun `um item recusado nao leva os outros do mesmo balao`() {
+        val p = withStock("p-gas-p13", 1).known().apply { all("um gás", "e uma água") }
+        val reply = p.say("mais um gás e 2 águas")
+        assertTrue(reply, reply.contains("Só temos *1*") && reply.contains("1 Gás P13") && reply.contains("3x Água 20 L"))
+        p.say("voltar")
+        assertEquals(listOf(1, 3), listOf(p.quantityOf("Gás P13"), p.quantityOf("Água 20 L")))
+        val burst = withStock("p-gas-p13", 1).known().apply { all("um gás", "e uma água"); burst("2 gás e 3 águas"); say("voltar") }
+        assertEquals(listOf(1, 3), listOf(burst.quantityOf("Gás P13"), burst.quantityOf("Água 20 L")))
+
+        val agua = SampleRevenda.gasDoBairro().products.first { it.name == "Água 20 L" }.id
+        val both = withStocks("p-gas-p13" to 1, agua to 1).known().apply { say("um gás") }
+        val two = both.burst("2 gás e 3 águas")
+        assertTrue(two, two.contains("Não coloquei: *2x Gás P13 (só temos 1)*") && two.contains("Só temos *1*"))
+        val first = withStocks("p-gas-p13" to 1, agua to 1).known().say("2 gás e 3 águas")
+        assertTrue(first, first.contains("Não coloquei: *2x Gás P13 (só temos 1)*") && first.contains("Só temos *1*"))
+        val open = withStocks(agua to 1).known().apply { say("gás") }
+        val asked = open.say("3 águas")
+        assertTrue(asked, asked.contains("Não coloquei: *3x Água 20 L (só temos 1)*") && asked.contains("Gás P13"))
+        assertEquals(OrderStep.QUANTITY, open.step)
+    }
+
+    @Test
+    fun `outro e mais no meio da frase tambem somam antes de a tela sair`() {
+        fun GasPhone.both() = listOf(quantityOf("Gás P13"), quantityOf("Água 20 L"))
+        assertEquals(listOf(2, 0), known("um gás").apply { burst("outro gás") }.both())
+        assertEquals(listOf(1, 1), known("um gás").apply { burst("outra água") }.both())
+        assertEquals(listOf(2, 1), known("um gás").apply { burst("uma água e mais um gás") }.both())
+        assertEquals(listOf(2, 1), known("um gás", "uma água e mais um gás").both())
+        assertEquals(listOf(2, 1), known("um gás").apply { burst("2 gás e mais uma água") }.both())
+        val open = known("um gás", "tenho", "voltar", "água")
+        assertEquals(OrderStep.QUANTITY, open.step)
+        open.burst("2 gás e 2 águas")
+        assertEquals(listOf(2, 2), open.both())
+        val asking = known("um gás", "tenho", "voltar", "água").apply { burst("quero 3 gás") }
+        assertEquals(OrderStep.QUANTITY, asking.step)
+        assertEquals(listOf(3, 0), asking.both())
     }
 
     private fun without(productId: String): GasPhone = withStock(productId, 0)
