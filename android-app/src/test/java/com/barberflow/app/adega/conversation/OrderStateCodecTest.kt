@@ -74,6 +74,7 @@ class OrderStateCodecTest {
             softErrorCount = 1,
             guessedProductId = "p-gelo",
             soldOutUnseen = "Gás P13",
+            refusedQuantityUnseen = 3,
             firstContact = true,
             handoffOutboxId = "reply:ev-9",
             addressPromptOutboxId = "reply:ev-7",

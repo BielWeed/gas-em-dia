@@ -250,6 +250,28 @@ class OrderHuntFixesTest {
         assertEquals(listOf(3, 0), asking.both())
     }
 
+    @Test
+    fun `mais um depois de uma recusa que ele nao viu nao vira um so`() {
+        for (texts in listOf(
+            listOf("3 gás", "mais um gás"), listOf("3 gás", "outro gás"), listOf("3 gás", "e mais um gás"), listOf("60 gás", "mais um gás"),
+            listOf("3 gás", "mais um gás e uma água"), listOf("3 gás", "e uma água"),
+        )) {
+            val new = withStock("p-gas-p13", 2).apply { all(*texts.toTypedArray()) }
+            val burst = withStock("p-gas-p13", 2).known().apply { say(texts[0]); burst(texts[1]) }
+            for (reply in listOf(new.say("João"), burst.last.reply.orEmpty())) assertTrue("$texts: $reply", reply.contains("Só temos *2*"))
+            for (p in listOf(new, burst)) {
+                assertEquals(texts.toString(), 0, p.quantityOf("Gás P13"))
+                assertEquals(texts.toString(), if ("água" in texts[1]) 1 else 0, p.quantityOf("Água 20 L"))
+                p.say("2")
+                assertEquals(texts.toString(), 2, p.quantityOf("Gás P13"))
+            }
+        }
+        // Recusa vista, ou produto trocado: o número recusado não vale mais.
+        assertEquals(1, withStock("p-gas-p13", 2).known().apply { all("3 gás", "mais um gás") }.quantityOf("Gás P13"))
+        val other = withStock("p-gas-p13", 2).known().apply { say("3 gás"); burst("p45"); burst("mais um p45") }
+        assertEquals(other.transcript.toString(), 1, other.quantityOf("Gás P45"))
+    }
+
     private fun without(productId: String): GasPhone = withStock(productId, 0)
 
     private fun withStock(productId: String, count: Int): GasPhone {

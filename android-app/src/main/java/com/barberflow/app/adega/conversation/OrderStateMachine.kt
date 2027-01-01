@@ -59,8 +59,9 @@ class OrderStateMachine(
         input: OrderInput,
         ctx: OrderTurnContext,
     ): OrderDecision {
-        // Tela vista: o aviso do que acabou já foi lido.
-        val decision = decide(if (ctx.screenUndelivered) state else state.copy(soldOutUnseen = null), input, ctx)
+        // Tela vista: o aviso do que acabou e a recusa já foram lidos.
+        val seen = if (ctx.screenUndelivered) state else state.copy(soldOutUnseen = null, refusedQuantityUnseen = null)
+        val decision = decide(seen, input, ctx)
         if (decision !is OrderDecision.Reply) return decision
         return withPrivacyNotice(withClosedNotice(state, keepsWeightGoingBack(state, input, decision), ctx), ctx)
     }
@@ -1677,6 +1678,7 @@ class OrderStateMachine(
         state: OrderConversationState,
         reply: OrderReply,
         ctx: OrderTurnContext,
+        wanted: Int? = null,
     ): OrderDecision.Reply {
         if (state.softErrorCount >= 1) {
             val nextInvalid = state.invalidCount + 1
@@ -1686,6 +1688,7 @@ class OrderStateMachine(
             return OrderDecision.Reply(
                 next = state.copy(
                     reviewedTotalCents = null,
+                    refusedQuantityUnseen = wanted,
                     invalidCount = nextInvalid,
                     mediaCount = 0,
                     softErrorCount = state.softErrorCount + 1,
@@ -1697,6 +1700,7 @@ class OrderStateMachine(
         return OrderDecision.Reply(
             next = state.copy(
                 reviewedTotalCents = null,
+                refusedQuantityUnseen = wanted,
                 mediaCount = 0,
                 softErrorCount = 1,
             ),
@@ -1883,16 +1887,16 @@ class OrderStateMachine(
             val qty = requireNotNull(rawQty)
             if (remaining != null && qty > remaining) {
                 if (remaining == 0) return noStockLeft(state, ctx, offer)
-                return softQuantityError(state, OrderReply.QuantityAboveStock(remaining), ctx)
+                return softQuantityError(state, OrderReply.QuantityAboveStock(remaining), ctx, wanted = qty)
             }
 
             // Antes de montar a linha: ela recusa quantidade absurda com erro, e o cliente ficaria sem resposta.
-            if (qty > maxAllowed) return softQuantityError(state, OrderReply.QuantityTooHigh(ctx.settings.maxUnitsPerItem), ctx)
+            if (qty > maxAllowed) return softQuantityError(state, OrderReply.QuantityTooHigh(ctx.settings.maxUnitsPerItem), ctx, wanted = qty)
             val addedLine = toCartLine(offer, quantity = qty)
             val (sameItem, others) = state.cart.partition { it.sameItemAs(addedLine) }
             val existingQty = sameItem.sumOf { it.quantity }
             if (qty > maxAllowed - existingQty) {
-                return softQuantityError(state, OrderReply.QuantityTooHigh(ctx.settings.maxUnitsPerItem), ctx)
+                return softQuantityError(state, OrderReply.QuantityTooHigh(ctx.settings.maxUnitsPerItem), ctx, wanted = qty)
             }
             if (sameItem.isEmpty() && state.cart.size >= OrderConversationState.MAX_CART_LINES) {
                 return openCart(
@@ -2678,6 +2682,7 @@ internal fun openQuantityForOffer(
             selectedTemperature = offer.temperature,
             // Escolhido na lista: o tamanho deixa de ser suposição da loja.
             guessedProductId = state.guessedProductId.takeIf { fromText || it != offer.product.id },
+            refusedQuantityUnseen = null,
             reviewedTotalCents = null,
             menu = emptyList(),
             page = 0,

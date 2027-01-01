@@ -301,6 +301,7 @@ internal fun OrderConversationState.forNewOrder(): OrderConversationState = copy
     askingEmptyCount = false,
     guessedProductId = null,
     soldOutUnseen = null,
+    refusedQuantityUnseen = null,
     neighborhoodId = null,
     address = null,
     addressLocked = false,

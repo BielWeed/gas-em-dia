@@ -129,7 +129,8 @@ internal fun changeOrder(
         if (items != null) return besideTheQuantity(state, items, text, unseen, ctx, add)
         val kind = ctx.catalog.products.firstOrNull { it.id == state.selectedProductId }?.let { goodsOf(it.name).kind }
         // "Quanto tá o gás?" e logo "quero 2".
-        return if (unseen && kind != null) (correctedNumber(text, kind) ?: numberBeforeTheScreen(text, kind, current = 0))?.let { add(state, it) } else null
+        val refused = state.refusedQuantityUnseen?.takeIf { saysMore(text) } ?: 0
+        return if (unseen && kind != null) (correctedNumber(text, kind) ?: numberBeforeTheScreen(text, kind, current = 0))?.let { add(state, refused + it) } else null
     }
 
     val number = only?.let { correctedNumber(text, it.kind) }
@@ -229,9 +230,12 @@ internal fun applied(
     }
     val last = refused.last().first
     val asked = tried(base, last, last.quantity ?: 1, ctx, add) ?: return null
-    val stays = base.cart.distinctBy { it.productId }.joinToString(", ") { "${quantityPrefix(base.cart.quantityOf(it))}${it.productName}" }
-    return asked.keeping(stays).refusing(refused.dropLast(1))
+    return asked.keeping(base.cart.told()).refusing(refused.dropLast(1))
 }
+
+/** "1 Gás P13, 2x Água 20 L". */
+private fun List<CartLine>.told(): String =
+    distinctBy { it.productId }.joinToString(", ") { "${quantityPrefix(quantityOf(it))}${it.productName}" }
 
 private fun tried(
     base: OrderConversationState,
@@ -262,7 +266,7 @@ internal fun OrderDecision.Reply.refusing(items: List<Pair<WantedItem, OrderDeci
 /** Com "quantos?" aberto para um item, o outro entra e a pergunta volta. */
 private fun besideTheQuantity(
     state: OrderConversationState,
-    items: List<WantedItem>,
+    written: List<WantedItem>,
     text: String,
     unseen: Boolean,
     ctx: OrderTurnContext,
@@ -271,6 +275,9 @@ private fun besideTheQuantity(
     val productId = state.selectedProductId ?: return null
     val variantId = state.selectedVariantId ?: return null
     val asked = ctx.catalog.offer(productId, variantId, state.selectedTemperature ?: return null) ?: return null
+    // "3 gás" não coube e ele ainda não viu: "mais um gás" são 4, e a recusa é dita de novo.
+    val refused = state.refusedQuantityUnseen?.takeIf { productId in summedProducts(written, text, ctx) } ?: 0
+    val items = written.map { if (it.offer.product.id == productId) it.copy(quantity = it.quantity?.plus(refused)) else it }
     if (items.singleOrNull()?.offer?.product?.id == productId) return items.single().quantity?.let { add(state, it) }
     val clean = state.copy(selectedProductId = null, selectedVariantId = null, selectedTemperature = null)
     if (items.none { state.cart.quantityOf(it.offer) > 0 } && items.any { it.offer.product.id == productId }) {
@@ -312,7 +319,11 @@ private fun entering(
             refused += item to tried
         }
     }
-    return openQuantityForOffer(base, ctx, asked, fromText = true).telling(entered).refusing(refused)
+    val opened = openQuantityForOffer(base, ctx, asked, fromText = true)
+    // A recusa que ele ainda não viu é dita de novo, e não some com o item que entrou.
+    val before = clean.refusedQuantityUnseen?.takeIf { opened.next.step == OrderStep.QUANTITY }
+    val question = if (before != null) add(opened.next, before).keeping(base.cart.told()) else opened.telling(entered)
+    return question.refusing(refused)
 }
 
 /** "Um gás" e logo "p45": era outro tamanho. Se o novo não couber (estoque, limite), o de antes fica. */

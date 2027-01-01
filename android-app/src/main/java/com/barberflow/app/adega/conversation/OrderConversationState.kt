@@ -171,6 +171,8 @@ data class OrderConversationState(
     val guessedProductId: String? = null,
     /** O que acabou, dito numa tela que o cliente ainda não viu: a tela seguinte, que toma o lugar dela, repete o aviso. */
     val soldOutUnseen: String? = null,
+    /** Quantos ele pediu e não couberam, numa recusa que ainda não viu: "3 gás" e logo "mais um gás" são 4, e não 1. */
+    val refusedQuantityUnseen: Int? = null,
     val version: Int = CURRENT_VERSION,
 ) {
     init {
