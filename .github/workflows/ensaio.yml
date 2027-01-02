@@ -1,0 +1,33 @@
+name: Conversa so por numeros, sem publicar
+on: {push: {branches: [ensaio-2]}}
+permissions: {contents: read}
+jobs:
+  ensaio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env: {ANDROID_AVD_HOME: /home/runner/avd}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {ref: 34fe3015358afab25802652497af2c1a5371c002, path: codigo, fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: {distribution: temurin, java-version: '17'}
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with: {packages: 'platform-tools'}
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with: {cache-read-only: true}
+      - name: Montar com chaves descartaveis
+        run: bash ensaio/montar.sh
+      - name: Ensaio no celular simulado
+        shell: bash -eo pipefail {0}
+        run: |
+          cp apk/revenda-pronta.json .; mkdir -p saida; bash ensaio/falso.sh
+          bash ensaio/ligar.sh
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 2700 python3 -u ensaio/conversa.py 2>&1 | tee saida/ensaio.log
+      - if: always()
+        run: "! find saida -type f | grep -vE '[.](png|log)$'"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: saida, path: "saida/*.png\nsaida/*.log", retention-days: 1}
