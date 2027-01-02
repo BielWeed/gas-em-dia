@@ -14,11 +14,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        codigo: [depois]
+        codigo: [antes, depois]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: e9603b46d5ab82b0e46bfe18ded80f4f26d6d579
+          ref: 55d1dc21b47ec365a41050d0e9f5a4a1e3899dc8
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -32,11 +32,11 @@ jobs:
         with:
           cache-read-only: true
       - if: matrix.codigo == 'antes'
-        run: git checkout af4cd6cc73dd55117d54bb7b750e56d2934c4999 -- android-app/src/main
+        run: git checkout e9603b46d5ab82b0e46bfe18ded80f4f26d6d579 -- android-app/src/main
       - name: Testes
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :android-app:testDebugUnitTest --tests 'com.barberflow.app.messaging.StoreRequestFullSendPathTest' --tests 'com.barberflow.app.messaging.OperationalNotificationParserTest'
+          ./gradlew --no-daemon :android-app:testDebugUnitTest --tests 'com.barberflow.app.messaging.CanceladoDuranteAGravacaoTest' --tests 'com.barberflow.app.adega.conversation.OrderHuntFixesTest'
       - if: always()
         run: |
           python3 - <<'PY'
