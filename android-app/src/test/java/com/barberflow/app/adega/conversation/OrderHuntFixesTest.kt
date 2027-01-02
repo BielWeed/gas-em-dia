@@ -364,6 +364,31 @@ class OrderHuntFixesTest {
     }
 
     @Test
+    fun `com dois itens no balao a falta de estoque diz de qual item fala`() {
+        for (text in listOf("2 gás e 2 águas", "2 águas e 2 gás")) {
+            val p = withStock("p-gas-p13", 1).known()
+            val reply = p.say(text)
+            assertTrue("$text: $reply", reply.contains("Só temos *1* de *Gás P13*") && reply.contains("continua com *2x Água 20 L*"))
+            p.say("1")
+            assertEquals(text, listOf(1, 2), listOf(p.quantityOf("Gás P13"), p.quantityOf("Água 20 L")))
+        }
+        val later = withStock("p-gas-p13", 1).known().apply { say("um p45"); burst("2 gás e 2 águas") }.last.reply.orEmpty()
+        assertTrue(later, later.contains("Só temos *1* de *Gás P13*"))
+        val limit = known().say("60 gás e uma água")
+        assertTrue(limit, limit.contains("Para *Gás P13*, o limite é de até *50 unidades*"))
+        // Um item só continua como era.
+        assertTrue(withStock("p-gas-p13", 1).known().say("2 gás").contains("Só temos *1*. Quantas você quer?"))
+    }
+
+    @Test
+    fun `outro gas escrito logo depois tambem avisa que acabou`() {
+        val p = without("p-gas-p45").known().apply { say("um gás"); burst("outro p45") }
+        val reply = p.last.reply.orEmpty()
+        assertTrue(reply, reply.contains("Acabou agorinha: *Gás P45*"))
+        assertEquals(listOf("1 Gás P13 null"), p.items)
+    }
+
+    @Test
     fun `preco do que acabou e do que tem responde os dois`() {
         val p = without("p-gas-p13").known()
         val reply = p.say("quanto tá o gás e a água?")

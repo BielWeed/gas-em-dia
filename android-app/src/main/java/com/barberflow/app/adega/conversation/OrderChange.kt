@@ -39,7 +39,7 @@ private val STEPS_AFTER_BOTTLE = setOf(OrderStep.ADDRESS_CHOICE, OrderStep.REPEA
 /** O que [text] pede e a loja não tem agora; `null` = não é isso. Só para o balão escrito antes de a tela sair. */
 internal fun soldOutIn(state: OrderConversationState, text: String, ctx: OrderTurnContext): String? {
     if (ctx.sellsAlcohol || '?' in text || asksPrice(text) || (state.step !in STEPS_TAKING_MORE && state.step !in STEPS_AFTER_BOTTLE)) return null
-    val names = parseQuickOrder(SAME_ORDER_START.replace(text, ""), ctx).soldOutNames
+    val names = parseQuickOrder(SAME_ORDER_START.replace(ANOTHER.replace(text, "mais um "), ""), ctx).soldOutNames
     val told = state.soldOutUnseen?.split(", ").orEmpty()
     return if (told.containsAll(names)) null else (told + names).distinct().joinToString(", ")
 }
@@ -241,11 +241,11 @@ internal fun applied(
     }
     val last = refused.last().first
     val asked = tried(base, last, last.quantity ?: 1, ctx, add) ?: return null
-    return asked.keeping(base.cart.told()).refusing(refused.dropLast(1))
+    return (if (totals.size > 1) asked.about(last) else asked).keeping(base.cart.told()).refusing(refused.dropLast(1))
 }
 
 /** "1 Gás P13, 2x Água 20 L". */
-private fun List<CartLine>.told(): String =
+internal fun List<CartLine>.told(): String =
     distinctBy { it.productId }.joinToString(", ") { "${quantityPrefix(quantityOf(it))}${it.productName}" }
 
 private fun tried(
@@ -355,8 +355,15 @@ private fun replaced(
     return addItems(state, listOf(wanted), fromStart = false, ctx, add).keeping("${quantityPrefix(count)}${line.productName}")
 }
 
+/** A recusa diz de qual item fala. */
+internal fun OrderDecision.Reply.about(item: WantedItem): OrderDecision.Reply = when (val refusal = reply) {
+    is OrderReply.QuantityAboveStock -> copy(reply = refusal.copy(item = item.offer.product.name))
+    is OrderReply.QuantityTooHigh -> copy(reply = refusal.copy(item = item.offer.product.name))
+    else -> this
+}
+
 /** A recusa diz o que continua no pedido. */
-private fun OrderDecision.Reply.keeping(item: String): OrderDecision.Reply = when (val refusal = reply) {
+internal fun OrderDecision.Reply.keeping(item: String): OrderDecision.Reply = when (val refusal = reply) {
     is OrderReply.QuantityAboveStock -> copy(reply = refusal.copy(stillInOrder = item))
     is OrderReply.QuantityTooHigh -> copy(reply = refusal.copy(stillInOrder = item))
     else -> this

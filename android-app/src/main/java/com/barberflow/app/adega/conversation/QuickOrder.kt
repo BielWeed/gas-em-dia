@@ -406,7 +406,9 @@ internal fun addItems(
     refused.lastOrNull()?.let { (item, _) ->
         val asked = openQuantityForOffer(state, ctx, item.offer, fromText = true)
         val reply = if (asked.next.step == OrderStep.QUANTITY) add(asked.next, item.quantity ?: 1) else asked
-        return reply.refusing(refused.dropLast(1))
+        // Ele pediu mais de um: a pergunta diz de qual fala, e o que já entrou.
+        val clear = if (items.size > 1) reply.about(item).keeping(state.cart.told()) else reply
+        return clear.refusing(refused.dropLast(1))
     }
     val cart = state.cart.flatMap { line ->
         val swap = items.any { it.swap && it.offer.product.id == line.productId }

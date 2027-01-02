@@ -185,16 +185,17 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
 
         is OrderReply.QuantityTooHigh -> {
             val unitWord = if (reply.max == 1) "unidade" else "unidades"
+            val about = if (reply.item.isEmpty()) "Por aqui o" else "Para *${safe(reply.item)}*, o"
             // Neste passo todo número digitado é QUANTIDADE, então "4" não vira atalho: o caminho é "0" (menu principal) e depois "4".
             joinBlocks(
-                "${prefix("⚠️ ")}Por aqui o limite é de até *${reply.max} $unitWord* por item. Para quantidades maiores, mande *0* e depois *4* para falar com a loja.",
+                "${prefix("⚠️ ")}$about limite é de até *${reply.max} $unitWord* por item. Para quantidades maiores, mande *0* e depois *4* para falar com a loja.",
                 stillInOrderText(reply.stillInOrder),
                 options(reply),
             )
         }
 
         is OrderReply.QuantityAboveStock -> joinBlocks(
-            "${prefix("⚠️ ")}Só temos *${reply.available}*. Quantas você quer?",
+            "${prefix("⚠️ ")}Só temos *${reply.available}*${if (reply.item.isEmpty()) "" else " de *${safe(reply.item)}*"}. Quantas você quer?",
             stillInOrderText(reply.stillInOrder),
             options(reply),
         )
