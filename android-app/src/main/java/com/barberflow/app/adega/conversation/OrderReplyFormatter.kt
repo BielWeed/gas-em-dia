@@ -439,7 +439,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
         is OrderReply.WithSideNote -> {
             // Quem quer cancelar não é recebido com "que bom te ver por aqui".
             val onlyOptions = reply.note is SideNote.OrderStillOn && reply.inner is OrderReply.MainMenu
-            joinBlocks(sideNoteText(reply.note), if (onlyOptions) options(reply.inner) else format(reply.inner))
+            joinBlocks(sideNoteText(reply.note, menuNumbers = onlyOptions), if (onlyOptions) options(reply.inner) else format(reply.inner))
         }
 
         is OrderReply.CreditHandoff -> joinBlocks(
@@ -463,7 +463,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
             joinBlocks(
                 "${prefix("🤔 ")}*Opa, essa eu não entendi.*",
                 reply.currentOptions,
-                if (reply.zeroOpensMenu) "Para recomeçar, mande *0*." else "",
+                if (reply.zeroOpensMenu && "0️⃣" !in reply.currentOptions) "Para recomeçar, mande *0*." else "",
             )
         }
 
@@ -633,10 +633,16 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
                     MenuLine(it.name, if (it.deliveryFeeCents == 0L) ": entrega grátis" else ": ${Brl.format(it.deliveryFeeCents)}", "🏠")
                 }
             }
-            // No fim da lista de bairros todo número digitado é a escolha de um bairro: o caminho até a loja é "0" e depois "4".
-            val footer = if (reply.hasCityOption) "" else "Se o seu não está na lista, escreva *atendente*."
+            // Lista guardada pela versão antiga não tem a opção numerada: a palavra continua valendo.
+            val footer = if (reply.hasCityOption || reply.hasStoreOption) "" else "Se o seu não está na lista, escreva *atendente*."
             joinBlocks(
-                numberedEntries(lines, hasMore = reply.hasMore, hasPrevious = reply.hasPrevious),
+                numberedEntries(
+                    lines,
+                    hasMore = reply.hasMore,
+                    hasPrevious = reply.hasPrevious,
+                    backLabel = if (reply.hasStoreOption) "Meu bairro não está aqui" else null,
+                    backPicture = "💬 ",
+                ),
                 footer,
             )
         }
@@ -675,11 +681,13 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
 
         is OrderReply.Review ->
             "1️⃣ ${prefix("✅ ")}*Confirmar pedido*\n2️⃣ ${prefix("➕ ")}*Colocar ou mudar item*\n3️⃣ ${prefix("💳 ")}*Mudar pagamento*\n" +
-                if (reply.isPickup) "4️⃣ ${prefix("🛵 ")}*Quero que entregue*" else "4️⃣ ${prefix("🏠 ")}*Mudar endereço*"
+                (if (reply.isPickup) "4️⃣ ${prefix("🛵 ")}*Quero que entregue*" else "4️⃣ ${prefix("🏠 ")}*Mudar endereço*") +
+                "\n0️⃣ ${prefix("❌ ")}*Desistir*"
 
         is OrderReply.PriceChangedConfirm -> options(reply.review)
         is OrderReply.StockShortageConfirm -> options(reply.review)
-        is OrderReply.OrderConfirmed -> prefix("📦 ") + TRACK_HINT
+        // Depois do pedido confirmado a conversa fica onde "3" e "4" valem (ver `menuNumberShortcutsActive`).
+        is OrderReply.OrderConfirmed -> "3️⃣ ${prefix("📦 ")}Ver meu pedido\n4️⃣ ${prefix("💬 ")}Falar com a loja"
         is OrderReply.StoreClosed ->
             "${prefix("📝 ")}Quando a gente abrir, é só mandar mensagem aqui que eu anoto seu pedido."
 
@@ -918,7 +926,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
             pixBlock,
             voucherBlock,
             alcoholNotice(reply.containsAlcohol, reply.isPickup),
-            "${prefix("📦 ")}$TRACK_HINT",
+            options(reply),
         )
     }
 
@@ -1016,12 +1024,12 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
         }
     }
 
-    private fun sideNoteText(note: SideNote): String = when (note) {
+    private fun sideNoteText(note: SideNote, menuNumbers: Boolean = false): String = when (note) {
         is SideNote.Price -> priceLines(note.offer)
         is SideNote.OrderStillOn -> {
             val numbers = note.orderNumbers.joinToString(", ") { "*#$it*" }
             val still = if (note.orderNumbers.size == 1) "Seu pedido $numbers continua valendo." else "Seus pedidos $numbers continuam valendo."
-            "${prefix("📦 ")}$still\n${prefix("💬 ")}Para cancelar, escreva *atendente*."
+            "${prefix("📦 ")}$still\n${prefix("💬 ")}Para cancelar, ${if (menuNumbers) "responda *4*" else "escreva *atendente*"}."
         }
         is SideNote.Voucher -> if (note.accepted && note.firstOrderOnPix) {
             "${prefix("🎫 ")}O *primeiro pedido* é só no *Pix*. A partir do segundo, a gente aceita o vale Gás do Povo."
@@ -1290,6 +1298,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
         hasMore: Boolean = false,
         hasPrevious: Boolean = false,
         backLabel: String? = null,
+        backPicture: String = "⬅️ ",
     ): String {
         val optionLines = items.mapIndexed { i, item ->
             val prefix = "${MenuCopy.numberPrefix(startIndex + i)} ${picture(item.picture)}"
@@ -1303,7 +1312,7 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
             var nextNum = startIndex + items.size
             if (hasMore) add("${MenuCopy.numberPrefix(nextNum++)} ${prefix("▶️ ")}${MenuCopy.MORE_OPTIONS_LABEL}")
             if (hasPrevious) add("${MenuCopy.numberPrefix(nextNum++)} ${prefix("◀️ ")}${MenuCopy.PREVIOUS_OPTIONS_LABEL}")
-            if (!backLabel.isNullOrBlank()) add("${MenuCopy.numberPrefix(nextNum)} ${prefix("⬅️ ")}$backLabel")
+            if (!backLabel.isNullOrBlank()) add("${MenuCopy.numberPrefix(nextNum)} ${prefix(backPicture)}$backLabel")
         }.joinToString("\n")
         return joinBlocks(optionLines, nav)
     }
@@ -1386,7 +1395,6 @@ class OrderReplyFormatter(private val withEmojis: Boolean, private val catalog: 
         private const val COLD_EMOJI = "❄️"
         private const val NATURAL_EMOJI = "🌡️"
 
-        /** Depois do pedido confirmado a conversa fica onde "3" vale como status (ver `menuNumberShortcutsActive`). */
         private const val TRACK_HINT = "Para acompanhar, escreva *meu pedido*."
         private const val FOOTER_NUMBER_OR_WORDS = "Responda o *número* ou escreva o que quer."
         private const val BACK_TO_ORDER_LABEL = "Voltar ao pedido"

@@ -58,6 +58,9 @@ private const val COMPLEMENT_MIN_LEN = 2
 
 /** Token de menu do "Outro bairro" (o id sintético nunca vai ao estado salvo da conversa). */
 internal const val CITY_TOKEN = "city"
+
+/** "Meu bairro não está aqui": a última opção da lista de bairros de quem não cobra taxa para o resto da cidade. Chama a loja. */
+internal const val STORE_TOKEN = "store"
 private const val COMPLEMENT_MAX_LEN = 200
 
 private val STANDARD_BILLS_CENTS = listOf(2_000L, 5_000L, 10_000L, 20_000L)
@@ -783,6 +786,7 @@ internal object OrderCheckout {
             pageItems.forEach { add(if (it.id == CITY_NEIGHBORHOOD_ID) CITY_TOKEN else "nb:${it.id}") }
             if (hasMore) add("more")
             if (hasPrevious) add("prev")
+            if (city == null) add(STORE_TOKEN)
         }
         return OrderDecision.Reply(
             next = state.copy(
@@ -811,6 +815,7 @@ internal object OrderCheckout {
                 hasMore = hasMore,
                 hasPrevious = hasPrevious,
                 hasCityOption = city != null,
+                hasStoreOption = city == null,
             ),
         )
     }
@@ -852,6 +857,8 @@ internal object OrderCheckout {
                     ?: return openNeighborhoods(state, ctx, page = 0, afterLocation = state.hasLocationPin).asRebuiltMenu()
                 selectCity(state, city)
             }
+
+            token == STORE_TOKEN -> handoffHuman(state, ctx)
 
             token == "more" -> openNeighborhoods(state, ctx, page = state.page + 1, afterLocation = state.hasLocationPin)
                 .asPageChangeFrom(state)

@@ -148,7 +148,7 @@ class MenuRebuildRaceCoordinatorTest {
         say("1") // 1x → CART
         say("1") // Fechar → NEIGHBORHOOD
         assertEquals(OrderStep.NEIGHBORHOOD, state().step)
-        assertEquals(listOf("nb:nb-centro", "nb:nb-vila-nova", "nb:nb-jardim-america", "nb:nb-sao-jose"), state().menu)
+        assertEquals(listOf("nb:nb-centro", "nb:nb-vila-nova", "nb:nb-jardim-america", "nb:nb-sao-jose", "store"), state().menu)
     }
 
     private suspend fun toPaymentList() {

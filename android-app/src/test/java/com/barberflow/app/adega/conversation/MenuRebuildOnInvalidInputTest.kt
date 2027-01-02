@@ -210,7 +210,7 @@ class MenuRebuildOnInvalidInputTest {
     fun `neighborhood list - a deactivated neighborhood leaves the repeated list and the next number matches what was just shown`() {
         val list = inNeighborhoods()
         assertEquals(OrderStep.NEIGHBORHOOD, list.next.step)
-        assertEquals(listOf("nb:nb-centro", "nb:nb-vila-nova", "nb:nb-jardim-america", "nb:nb-sao-jose"), list.next.menu)
+        assertEquals(listOf("nb:nb-centro", "nb:nb-vila-nova", "nb:nb-jardim-america", "nb:nb-sao-jose", "store"), list.next.menu)
 
         val without = AdegaTestFixture.neighborhoods.map { if (it.id == "nb-centro") it.copy(active = false) else it }
         val now = AdegaTestFixture.context(neighborhoods = without)
@@ -218,7 +218,7 @@ class MenuRebuildOnInvalidInputTest {
         val shown = options(retry)
         assertFalse(shown, shown.contains("Centro"))
         assertTrue(shown, shown.contains("1️⃣ 🏠 Vila Nova"))
-        assertEquals(listOf("nb:nb-vila-nova", "nb:nb-jardim-america", "nb:nb-sao-jose"), retry.next.menu)
+        assertEquals(listOf("nb:nb-vila-nova", "nb:nb-jardim-america", "nb:nb-sao-jose", "store"), retry.next.menu)
 
         val picked = step(retry.next, "1", now)
         assertEquals(OrderStep.ADDRESS_TEXT, picked.next.step)

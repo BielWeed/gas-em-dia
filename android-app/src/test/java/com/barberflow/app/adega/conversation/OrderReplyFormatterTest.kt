@@ -930,7 +930,7 @@ class OrderReplyFormatterTest {
                 "1️⃣ *Confirmar pedido*\n" +
                 "2️⃣ *Colocar ou mudar item*\n" +
                 "3️⃣ *Mudar pagamento*\n" +
-                "4️⃣ *Mudar endereço*",
+                "4️⃣ *Mudar endereço*\n0️⃣ *Desistir*",
             withEmojis.format(cashReview),
         )
         assertEquals(
@@ -945,7 +945,7 @@ class OrderReplyFormatterTest {
                 "1️⃣ *Confirmar pedido*\n" +
                 "2️⃣ *Colocar ou mudar item*\n" +
                 "3️⃣ *Mudar pagamento*\n" +
-                "4️⃣ *Mudar endereço*",
+                "4️⃣ *Mudar endereço*\n0️⃣ *Desistir*",
             plain.format(cashReview),
         )
 
@@ -969,7 +969,7 @@ class OrderReplyFormatterTest {
                 "1️⃣ *Confirmar pedido*\n" +
                 "2️⃣ *Colocar ou mudar item*\n" +
                 "3️⃣ *Mudar pagamento*\n" +
-                "4️⃣ *Mudar endereço*",
+                "4️⃣ *Mudar endereço*\n0️⃣ *Desistir*",
             withEmojis.format(pixReview),
         )
 
@@ -993,7 +993,7 @@ class OrderReplyFormatterTest {
                 "1️⃣ *Confirmar pedido*\n" +
                 "2️⃣ *Colocar ou mudar item*\n" +
                 "3️⃣ *Mudar pagamento*\n" +
-                "4️⃣ *Mudar endereço*",
+                "4️⃣ *Mudar endereço*\n0️⃣ *Desistir*",
             withEmojis.format(bottleExchangeReview),
         )
 
@@ -1023,14 +1023,14 @@ class OrderReplyFormatterTest {
             "*Pedido #14 anotado!*\n\n" +
                 "Chega em 30 a 45 min.\n\n" +
                 "Pedido com bebida alcoólica: o documento com foto será conferido na entrega.\n\n" +
-                "Para acompanhar, escreva *meu pedido*.",
+                "3️⃣ Ver meu pedido\n4️⃣ Falar com a loja",
             withEmojis.format(cashConfirmed),
         )
         assertEquals(
             "*Pedido #14 anotado!*\n\n" +
                 "Chega em 30 a 45 min.\n\n" +
                 "Pedido com bebida alcoólica: o documento com foto será conferido na entrega.\n\n" +
-                "Para acompanhar, escreva *meu pedido*.",
+                "3️⃣ Ver meu pedido\n4️⃣ Falar com a loja",
             plain.format(cashConfirmed),
         )
 
@@ -1052,7 +1052,7 @@ class OrderReplyFormatterTest {
                 "```12.345.678/0001-90```\n" +
                 "Mande o comprovante aqui. A loja confere no banco antes de sair.\n\n" +
                 "Pedido com bebida alcoólica: o documento com foto será conferido na entrega.\n\n" +
-                "Para acompanhar, escreva *meu pedido*.",
+                "3️⃣ Ver meu pedido\n4️⃣ Falar com a loja",
             withEmojis.format(pixConfirmedWithHolder),
         )
         assertEquals(
@@ -1062,7 +1062,7 @@ class OrderReplyFormatterTest {
                 "```12.345.678/0001-90```\n" +
                 "Mande o comprovante aqui. A loja confere no banco antes de sair.\n\n" +
                 "Pedido com bebida alcoólica: o documento com foto será conferido na entrega.\n\n" +
-                "Para acompanhar, escreva *meu pedido*.",
+                "3️⃣ Ver meu pedido\n4️⃣ Falar com a loja",
             plain.format(pixConfirmedWithHolder),
         )
 
@@ -1090,7 +1090,7 @@ class OrderReplyFormatterTest {
                 "Chega em 30 a 45 min.\n" +
                 "Deixe separado: 3 vasilhames vazios.\n\n" +
                 "Pedido com bebida alcoólica: o documento com foto será conferido na entrega.\n\n" +
-                "Para acompanhar, escreva *meu pedido*.",
+                "3️⃣ Ver meu pedido\n4️⃣ Falar com a loja",
             withEmojis.format(cardBottleConfirmed),
         )
     }
@@ -1275,7 +1275,7 @@ class OrderReplyFormatterTest {
                 "1️⃣ *Confirmar pedido*\n" +
                 "2️⃣ *Colocar ou mudar item*\n" +
                 "3️⃣ *Mudar pagamento*\n" +
-                "4️⃣ *Mudar endereço*",
+                "4️⃣ *Mudar endereço*\n0️⃣ *Desistir*",
             withEmojis.format(reply),
         )
         assertEquals(
@@ -1290,7 +1290,7 @@ class OrderReplyFormatterTest {
                 "1️⃣ *Confirmar pedido*\n" +
                 "2️⃣ *Colocar ou mudar item*\n" +
                 "3️⃣ *Mudar pagamento*\n" +
-                "4️⃣ *Mudar endereço*",
+                "4️⃣ *Mudar endereço*\n0️⃣ *Desistir*",
             plain.format(reply),
         )
     }
@@ -1648,7 +1648,7 @@ class OrderReplyFormatterTest {
                 "1️⃣ *Confirmar pedido*\n" +
                 "2️⃣ *Colocar ou mudar item*\n" +
                 "3️⃣ *Mudar pagamento*\n" +
-                "4️⃣ *Mudar endereço*",
+                "4️⃣ *Mudar endereço*\n0️⃣ *Desistir*",
             formattedReview,
         )
 
@@ -1669,7 +1669,7 @@ class OrderReplyFormatterTest {
         assertEquals(
             "*Pedido #17 anotado!*\n\n" +
                 "Chega em 30 a 45 min.\n\n" +
-                "Para acompanhar, escreva *meu pedido*.",
+                "3️⃣ Ver meu pedido\n4️⃣ Falar com a loja",
             formattedConfirmed,
         )
     }

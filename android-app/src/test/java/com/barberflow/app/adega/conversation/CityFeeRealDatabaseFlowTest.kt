@@ -170,7 +170,7 @@ class CityFeeRealDatabaseFlowTest {
         sendAll(proc, "b1", untilCart + listOf("1"))
         val list = fake.sent.last().second
         assertTrue(list, !list.contains("Outro bairro"))
-        assertTrue(list, list.contains("Se o seu não está na lista, escreva *atendente*."))
+        assertTrue(list, list.contains("Meu bairro não está aqui"))
     }
 
     @Test fun `owner edits the city fee after the summary - nothing is saved until the customer sees the new total`() {

@@ -127,7 +127,7 @@ class OrderRealDatabaseFlowTest {
         assertTrue(summary, summary.contains("R$ 91,90"))
         val confirmation = fake.sent.last().second
         assertTrue(confirmation, confirmation.contains("*Pedido #${order.orderNumber} anotado!*"))
-        assertTrue(confirmation, confirmation.contains("Para acompanhar, escreva *meu pedido*."))
+        assertTrue(confirmation, confirmation.contains("Ver meu pedido\n4️⃣"))
         val confirmRow = db.dao().outboxForConversation(chat, 100).single { it.deduplicationKey.startsWith("confirm:") }
         assertEquals("SENT", confirmRow.state)
         assertTrue(confirmRow.deduplicationKey.endsWith("|o:${order.id}"))

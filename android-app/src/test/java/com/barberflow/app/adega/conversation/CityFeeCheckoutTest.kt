@@ -330,7 +330,7 @@ class CityFeeCheckoutTest {
         val c = ctx(cityFee = null)
 
         val list = reply(step(cartState(), "1", c))
-        assertEquals(listOf("nb:nb-centro", "nb:nb-vila-nova", "nb:nb-jardim-america", "nb:nb-sao-jose"), list.next.menu)
+        assertEquals(listOf("nb:nb-centro", "nb:nb-vila-nova", "nb:nb-jardim-america", "nb:nb-sao-jose", "store"), list.next.menu)
         val shown = list.reply as OrderReply.ChooseNeighborhood
         assertFalse(shown.hasCityOption)
         assertTrue(shown.neighborhoods.none { it.isCityFallback })

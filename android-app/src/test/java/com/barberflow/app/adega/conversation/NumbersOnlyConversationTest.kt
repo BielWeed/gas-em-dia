@@ -106,7 +106,7 @@ class NumbersOnlyConversationTest {
     // --- lista de bairros sem a opção "Outro bairro" ---------------------------------------------------------------
 
     @Test
-    fun `neighborhood list without Outro bairro points to atendente, and both atendente and zero then four reach the store`() {
+    fun `neighborhood list without Outro bairro ends in a number that reaches the store, and atendente still works`() {
         val ctx = AdegaTestFixture.context(
             settings = AdegaTestFixture.settings.copy(cityDeliveryFeeCents = null),
             neighborhoods = AdegaTestFixture.neighborhoods,
@@ -118,18 +118,41 @@ class NumbersOnlyConversationTest {
         assertFalse(shown.hasCityOption)
         for (f in listOf(withEmojis, plain)) {
             val text = withoutPictures(f.format(shown))
-            assertTrue(text, text.contains("Se o seu não está na lista, escreva *atendente*."))
+            assertTrue(text, text.contains("Meu bairro não está aqui"))
         }
 
         // O "4" dentro da lista escolhe o 4º bairro, não chama a loja.
         val picked = handle(list.next, "4", ctx)
         assertFalse(picked.next.step == OrderStep.HANDOFF)
 
+        val numbered = handle(list.next, "${list.next.menu.size}", ctx)
+        assertEquals(OrderStep.HANDOFF, numbered.next.step)
+        assertTrue(numbered.reply is OrderReply.HandoffHuman)
+
         val attendant = handle(list.next, "atendente", ctx)
         assertEquals(OrderStep.HANDOFF, attendant.next.step)
         assertTrue(attendant.reply is OrderReply.HandoffHuman)
 
         assertZeroThenFourReachesTheStore(list.next, ctx, "bairro")
+    }
+
+    @Test
+    fun `long neighborhood list offers the store on every page and the number works`() {
+        val ctx = AdegaTestFixture.context(
+            settings = AdegaTestFixture.settings.copy(cityDeliveryFeeCents = null),
+            neighborhoods = (1..12).map { Neighborhood("nb-$it", "Bairro $it", 100L * it, sortOrder = it) },
+            customer = AdegaTestFixture.confirmedCustomer(),
+        )
+        val first = handle(inState(OrderStep.CART, cart = listOf(heinekenLine())), "1", ctx)
+        val last = handle(first.next, "${first.next.menu.indexOf("more") + 1}", ctx)
+        assertEquals(listOf("more", "store"), first.next.menu.takeLast(2))
+        assertEquals(listOf("prev", "store"), last.next.menu.takeLast(2))
+        assertTrue(withEmojis.format(first.reply!!).contains("*11.* 💬 Meu bairro não está aqui"))
+        for (page in listOf(first, last)) {
+            val called = handle(page.next, "${page.next.menu.size}", ctx)
+            assertEquals(OrderStep.HANDOFF, called.next.step)
+            assertEquals("o pedido não se perde", page.next.cart, called.next.cart)
+        }
     }
 
     @Test
@@ -142,7 +165,7 @@ class NumbersOnlyConversationTest {
         val list = handle(inState(OrderStep.CART, cart = listOf(heinekenLine())), "1", ctx)
         val again = handle(list.next, "abc", ctx)
         val text = withEmojis.format(again.reply!!)
-        assertTrue(text, text.contains("Se o seu não está na lista, escreva *atendente*."))
+        assertTrue(text, text.contains("Meu bairro não está aqui"))
         assertTrue(text, text.contains("Para recomeçar, mande *0*."))
     }
 
@@ -305,7 +328,7 @@ class NumbersOnlyConversationTest {
         }
         // Sobraram três telas que pedem uma palavra específica:
         //  - AskName: "responda *APAGAR*" (exclusão de dados, LGPD) — o menu principal não tem opção para isso;
-        //  - ChooseNeighborhood (sem Outro bairro): "escreva *atendente*." — saída para bairro fora da lista;
+        //  - ChooseNeighborhood guardada pela versão antiga (sem a opção numerada): "escreva *atendente*.";
         //  - MediaPixReceipt: "escreva *meu pedido*." — vale em qualquer estado, inclusive sem cadastro completo.
         val distinct = flagged.map { it.substringBefore('(') }.toSet()
         assertEquals(flagged.joinToString("\n"), setOf("AskName", "ChooseNeighborhood", "MediaPixReceipt"), distinct)

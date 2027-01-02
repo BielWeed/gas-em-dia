@@ -301,6 +301,8 @@ sealed interface OrderReply {
         val hasPrevious: Boolean = false,
         /** A loja tem taxa para o resto da cidade: a lista termina em "Outro bairro" (na última página). */
         val hasCityOption: Boolean = false,
+        /** A lista termina em "Meu bairro não está aqui", que chama a loja. Lista guardada por versão antiga não tem. */
+        val hasStoreOption: Boolean = false,
         /** O cliente já escreveu a rua: ela fica guardada e só falta o bairro. */
         val keptAddress: String? = null,
         /** O cliente escreveu "vou buscar" e a loja não oferece retirada. */

@@ -1352,7 +1352,7 @@ class OrderStateMachineTest {
         val confirmedText = formatter.format(confirmedReply)
         assertTrue(confirmedText.startsWith("✅ *Pedido #14 anotado!*"))
         assertFalse(confirmedText.contains("Chega em"))
-        assertTrue(confirmedText.contains("📦 Para acompanhar, escreva *meu pedido*."))
+        assertTrue(confirmedText.endsWith("3️⃣ 📦 Ver meu pedido\n4️⃣ 💬 Falar com a loja"))
     }
 
     @Test

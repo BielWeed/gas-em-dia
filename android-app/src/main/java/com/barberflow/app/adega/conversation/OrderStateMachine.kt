@@ -3358,7 +3358,7 @@ private fun isMenuStale(state: OrderConversationState, ctx: OrderTurnContext): B
             val active = OrderCheckout.activeNeighborhoods(ctx)
             val city = ctx.settings.cityNeighborhood()
             val items = if (city != null) active + city else active
-            val valid = active.map { "nb:${it.id}" }.toSet() + listOfNotNull(city?.let { CITY_TOKEN })
+            val valid = active.map { "nb:${it.id}" }.toSet() + listOfNotNull(city?.let { CITY_TOKEN }) + STORE_TOKEN
             active.isEmpty() ||
                 listIsStale(state, valid = valid, pageCount = paginateMenuItems(items).size, requireItems = true)
         }
@@ -3594,6 +3594,7 @@ internal fun promptForStep(state: OrderConversationState, ctx: OrderTurnContext)
             // O rodapé acompanha a lista que o cliente RECEBEU, não a configuração de agora: "Outro bairro" na lista
             // mostrada, ou páginas ainda por vir (o "Ver mais" refaz a lista e ele fecha a última página).
             hasCityOption = lines.any { it.isCityFallback } || (city != null && "more" in state.menu),
+            hasStoreOption = STORE_TOKEN in state.menu,
         )
     }
 

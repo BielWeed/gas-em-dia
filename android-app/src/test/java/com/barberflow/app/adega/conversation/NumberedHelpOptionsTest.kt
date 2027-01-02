@@ -52,14 +52,14 @@ class NumberedHelpOptionsTest {
     // ---------- depois do pedido confirmado: "meu pedido" e o atalho "3" valem ----------
 
     @Test
-    fun `after the confirmed order the text says meu pedido and typing 3 shows the order status`() = runBlocking {
+    fun `after the confirmed order the text offers 3 and 4 and typing 3 shows the order status`() = runBlocking {
         for (emojis in listOf(true, false)) {
             val sim = RobotSimulator(clock = advancingClock())
             sim.withEmojis = emojis
             sim.sendAll(*untilConfirmed)
             val confirmed = sim.lastBot()
             assertTrue(confirmed, confirmed.contains("Pedido #1 anotado!"))
-            assertTrue(confirmed, confirmed.endsWith("Para acompanhar, escreva *meu pedido*."))
+            assertTrue(confirmed, withoutPictures(confirmed).endsWith("3️⃣ Ver meu pedido\n4️⃣ Falar com a loja"))
             assertFalse(confirmed, confirmed.contains("STATUS"))
 
             sim.send("3")
@@ -302,13 +302,13 @@ class NumberedHelpOptionsTest {
         val limit = withEmojis.format(OrderReply.OpenOrdersLimit(12))
         assertTrue(limit, limit.endsWith("3️⃣ 📦 Ver meu pedido\n4️⃣ 💬 Falar com a loja\n0️⃣ 🏠 Menu principal"))
         assertEquals(withoutPictures(limit), plain.format(OrderReply.OpenOrdersLimit(12)))
-        // Comprovante Pix e pedido confirmado sempre mandam escrever *meu pedido*, nunca STATUS.
+        // O comprovante Pix vale em qualquer passo e manda escrever *meu pedido*; o pedido confirmado tem os números.
         val receiptWithoutShortcut = OrderReply.MediaPixReceipt(15, trackByNumber = false)
         assertTrue(withEmojis.format(receiptWithoutShortcut).endsWith("Para acompanhar, escreva *meu pedido*."))
         assertEquals("📦 Para acompanhar, escreva *meu pedido*.", withEmojis.options(receiptWithoutShortcut))
         assertFalse(withEmojis.format(receiptWithoutShortcut).contains("STATUS"))
         assertFalse(withEmojis.format(OrderReply.MediaPixReceipt(15)).contains("STATUS"))
-        assertEquals("📦 Para acompanhar, escreva *meu pedido*.", withEmojis.options(confirmed))
+        assertEquals("3️⃣ 📦 Ver meu pedido\n4️⃣ 💬 Falar com a loja", withEmojis.options(confirmed))
     }
 
     private companion object {
