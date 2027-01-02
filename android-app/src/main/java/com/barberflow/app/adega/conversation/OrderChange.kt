@@ -39,9 +39,9 @@ private val STEPS_AFTER_BOTTLE = setOf(OrderStep.ADDRESS_CHOICE, OrderStep.REPEA
 /** O que [text] pede e a loja não tem agora; `null` = não é isso. Só para o balão escrito antes de a tela sair. */
 internal fun soldOutIn(state: OrderConversationState, text: String, ctx: OrderTurnContext): String? {
     if (ctx.sellsAlcohol || '?' in text || asksPrice(text) || (state.step !in STEPS_TAKING_MORE && state.step !in STEPS_AFTER_BOTTLE)) return null
-    val name = (parseQuickOrder(SAME_ORDER_START.replace(text, ""), ctx) as? QuickOrder.SoldOut)?.name ?: return null
-    val told = state.soldOutUnseen ?: return name
-    return if (name in told.split(", ")) null else "$told, $name"
+    val names = parseQuickOrder(SAME_ORDER_START.replace(text, ""), ctx).soldOutNames
+    val told = state.soldOutUnseen?.split(", ").orEmpty()
+    return if (told.containsAll(names)) null else (told + names).distinct().joinToString(", ")
 }
 
 /** "Mais um gás": soma ao que já está no pedido, em vez de trocar o número. */
@@ -106,7 +106,18 @@ internal fun changeOrder(
     add: (OrderConversationState, Int) -> OrderDecision.Reply,
 ): OrderDecision.Reply? {
     val text = ANOTHER.replace(written, "mais um ")
-    val items = (parseQuickOrder(SAME_ORDER_START.replace(text, ""), ctx) as? QuickOrder.Items)?.items
+    val order = parseQuickOrder(SAME_ORDER_START.replace(text, ""), ctx) as? QuickOrder.Items
+    return changeOrder(before, text, order?.items, ctx, unseen, add)?.alsoSoldOut(order.soldOutNames)
+}
+
+private fun changeOrder(
+    before: OrderConversationState,
+    text: String,
+    items: List<WantedItem>?,
+    ctx: OrderTurnContext,
+    unseen: Boolean,
+    add: (OrderConversationState, Int) -> OrderDecision.Reply,
+): OrderDecision.Reply? {
     val state = before.guessing(items.orEmpty())
     val afterBottle = unseen && state.step in STEPS_AFTER_BOTTLE
     if (ctx.sellsAlcohol || (state.step !in STEPS_TAKING_MORE && !afterBottle)) return null

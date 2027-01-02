@@ -386,13 +386,6 @@ class OrderStateMachine(
         return shown.tellingSoldOut()
     }
 
-    private fun OrderDecision.Reply.tellingSoldOut(): OrderDecision.Reply {
-        // Se voltou ao estoque e entrou no pedido, não acabou.
-        val gone = next.soldOutUnseen?.split(", ")?.filter { name -> next.cart.none { it.productName == name } }?.joinToString(", ")
-        val screen = reply
-        return if (gone.isNullOrEmpty() || screen == null) this else copy(reply = OrderReply.WithSoldOut(gone, screen))
-    }
-
     /** O pedido que fica guardado até o cliente dizer o nome, com o balão [text] somado; `null` = nada a guardar. */
     internal fun requestBeforeName(state: OrderConversationState, text: String, ctx: OrderTurnContext): String? {
         if (ctx.sellsAlcohol) return null
@@ -451,7 +444,7 @@ class OrderStateMachine(
         }
         arrival || asksDeliveryTime(text) -> SideNote.DeliveryTime(ctx.settings.estimatedDeliveryLabel)
         state.step in CHECKOUT_STEPS && !ctx.sellsAlcohol && asksPrice(text) ->
-            (parseQuickOrder(text, ctx) as? QuickOrder.Items)?.items?.singleOrNull()?.let { SideNote.Price(toOfferLine(it.offer)) }
+            (parseQuickOrder(text, ctx) as? QuickOrder.Items)?.takeIf { it.soldOut.isEmpty() }?.items?.singleOrNull()?.let { SideNote.Price(toOfferLine(it.offer)) }
         else -> null
     }
 

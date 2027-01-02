@@ -327,6 +327,51 @@ class OrderHuntFixesTest {
     }
 
     @Test
+    fun `o que acabou nao leva junto o resto do mesmo balao`() {
+        for (text in listOf("um gás e uma água", "uma água e um gás", "oi, me vê 1 gás e 1 água", "gás e uma água")) {
+            val new = without("p-gas-p13").apply { all(text, "João") }
+            val known = without("p-gas-p13").known().apply { say(text) }
+            for (p in listOf(new, known)) {
+                val reply = p.last.reply.orEmpty()
+                assertEquals("$text: $reply", listOf("1 Água 20 L null"), p.items)
+                assertTrue("$text: $reply", reply.contains("Acabou agorinha: *Gás P13*") && reply.contains("vazio"))
+            }
+        }
+        val three = without("p-gas-p13").known().apply { say("2 gás, 3 águas e um p45") }
+        assertEquals(listOf("3 Água 20 L null", "1 Gás P45 null"), three.items)
+        // Depois de vista, a falta não se repete.
+        assertFalse(without("p-gas-p13").known().apply { say("um gás e uma água") }.say("tenho").contains("Acabou"))
+        // Com o pedido já começado, na tela vista e na rajada.
+        for (seen in listOf(true, false)) {
+            val p = without("p-gas-p45").known().apply { say("um gás"); if (seen) say("e uma água e um p45") else burst("uma água e um p45") }
+            val reply = p.last.reply.orEmpty()
+            assertEquals("$seen: $reply", listOf("1 Gás P13 null", "1 Água 20 L null"), p.items)
+            assertEquals("$seen: $reply", 1, Regex("Acabou agorinha: \\*Gás P45\\*").findAll(reply).count())
+        }
+    }
+
+    @Test
+    fun `dois itens em falta no mesmo balao sao ditos os dois`() {
+        val both = withStocks("p-gas-p13" to 0, "p-agua-20l" to 0).known().apply { say("um gás e uma água") }
+        val reply = both.last.reply.orEmpty()
+        assertTrue(reply, reply.contains("Acabou agorinha: *Gás P13, Água 20 L*") && reply.contains("Gás P45"))
+        assertTrue(both.items.isEmpty())
+        // Um só continua como era, também com o número em outra frase.
+        for (text in listOf("um gás", "acabou o gás, manda um")) {
+            val one = without("p-gas-p13").known().say(text)
+            assertTrue("$text: $one", one.contains("*Gás P13* acabou agorinha. Olha o que ainda tem"))
+        }
+    }
+
+    @Test
+    fun `preco do que acabou e do que tem responde os dois`() {
+        val p = without("p-gas-p13").known()
+        val reply = p.say("quanto tá o gás e a água?")
+        assertTrue(reply, reply.contains("Gás P13") && reply.contains("15,00"))
+        assertTrue(p.items.isEmpty())
+    }
+
+    @Test
     fun `cumprimento no primeiro balao nao faz o gas sumir`() {
         for (first in listOf("oi, tudo bem? quero um gás", "boa noite, tudo bem? me vê um gás", "Oi tudo bem quero um gás")) {
             val p = GasPhone().apply { all(first, "uma água", "João") }

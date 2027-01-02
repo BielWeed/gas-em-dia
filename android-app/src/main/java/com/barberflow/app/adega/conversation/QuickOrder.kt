@@ -18,11 +18,20 @@ import com.barberflow.app.adega.domain.goodsWords
 internal data class WantedItem(val offer: MenuOffer, val quantity: Int?, val swap: Boolean, val guessed: Boolean = false)
 
 internal sealed interface QuickOrder {
-    data class Items(val items: List<WantedItem>) : QuickOrder
+    /** [soldOut] = o que ele pediu no mesmo balão e acabou: o resto entra, e a falta é dita. */
+    data class Items(val items: List<WantedItem>, val soldOut: List<String> = emptyList()) : QuickOrder
 
-    /** Pediu o que a loja tem no cardápio, mas acabou. */
-    data class SoldOut(val name: String) : QuickOrder
+    /** Pediu o que a loja tem no cardápio, mas acabou tudo o que ele pediu. */
+    data class SoldOut(val names: List<String>) : QuickOrder
 }
+
+/** Os nomes do que acabou, com ou sem outro item que a loja tem. */
+internal val QuickOrder?.soldOutNames: List<String>
+    get() = when (this) {
+        is QuickOrder.Items -> soldOut
+        is QuickOrder.SoldOut -> names
+        null -> emptyList()
+    }
 
 private val SPLIT = Regex("[,;+\\n.!]+|\\s+(?:e|mais)\\s+", RegexOption.IGNORE_CASE)
 /** "Mais um gás", "e mais 2 águas". */
@@ -109,32 +118,44 @@ internal fun parseQuickOrder(text: String, ctx: OrderTurnContext): QuickOrder? {
     if (parts.isEmpty()) return null
 
     val items = mutableListOf<WantedItem>()
+    val gone = linkedSetOf<String>()
+    var afterGone = false
+
+    /** O resto não se entende: do que acabou ele ainda precisa saber. */
+    fun unclear(): QuickOrder? = if (gone.isEmpty()) null else QuickOrder.SoldOut(gone.toList())
     for (part in parts) {
         // "Acabou o gás, manda um": só o número, que completa o item de antes.
         if (part.kind == null && part.size == null && part.nameWords.isEmpty()) {
+            if (afterGone) continue
             val last = items.lastOrNull()
-            if (last == null || last.quantity != null && part.quantity != null) return null
+            if (last == null || last.quantity != null && part.quantity != null) return unclear()
             items[items.lastIndex] = last.copy(quantity = last.quantity ?: part.quantity, swap = last.swap || part.swap)
             continue
         }
-        val wanted = resolve(part, ctx) ?: return null
+        val wanted = resolve(part, ctx) ?: return unclear()
+        afterGone = wanted is Wanted.Gone
         val offer = when (wanted) {
             is Wanted.Offer -> wanted.offer
-            is Wanted.Gone -> return QuickOrder.SoldOut(wanted.name)
+            is Wanted.Gone -> {
+                gone += wanted.name
+                continue
+            }
         }
         val quantity = part.quantity
         val same = items.indexOfFirst { it.offer.product.id == offer.product.id }
         if (same >= 0) {
             val before = items[same]
-            if (before.quantity != null && quantity != null) return null
+            if (before.quantity != null && quantity != null) return unclear()
             items[same] = before.copy(quantity = before.quantity ?: quantity, swap = before.swap || part.swap)
         } else {
             items += WantedItem(offer, quantity, part.swap, guessed = part.size == null && part.nameWords.isEmpty())
         }
     }
+    if (items.isEmpty()) return unclear()
     // "Gás e água": um de cada, à vista no carrinho. Um item só, sem número, ainda pergunta quantos.
     val unsaid = items.count { it.quantity == null }
-    return QuickOrder.Items(if (unsaid > 1 || (unsaid == 1 && items.size > 1)) items.map { it.copy(quantity = it.quantity ?: 1) } else items)
+    val counted = if (unsaid > 1 || (unsaid == 1 && items.size > 1)) items.map { it.copy(quantity = it.quantity ?: 1) } else items
+    return QuickOrder.Items(counted, gone.toList())
 }
 
 /** Lê um pedaço já sem as gentilezas; `null` = tem palavra que não se entende. */
@@ -268,20 +289,36 @@ internal fun quickOrder(
     val fromStart = state.step == OrderStep.MAIN_MENU
     if (fromStart) newOrderBlocked(state, ctx)?.let { return it }
     val base = if (fromStart) state.forNewOrder() else state
-    val shown = when (parsed) {
-        is QuickOrder.SoldOut -> openCategories(base, ctx, page = 0).let { list ->
-            val reply = list.reply
-            if (reply is OrderReply.ChooseProduct) {
-                list.copy(next = list.next.copy(soldOutUnseen = parsed.name), reply = reply.copy(outOfStockItem = parsed.name))
-            } else {
-                return null
-            }
-        }
-        is QuickOrder.Items -> quickItems(base.guessing(parsed.items), parsed.items, asksPrice(text), saysMore(text), fromStart, ctx, add) ?: return null
+    val entered = (parsed as? QuickOrder.Items)?.items?.let { items ->
+        quickItems(base.guessing(items), items, asksPrice(text), saysMore(text), fromStart, ctx, add)
     }
+    val shown = entered?.alsoSoldOut(parsed.soldOutNames) ?: soldOutList(base, parsed.soldOutNames, ctx) ?: return null
     if (shown.next.step == OrderStep.HANDOFF) return shown
     val counted = shown.copy(next = shown.next.copy(softErrorCount = maxOf(weight, shown.next.softErrorCount))).asRebuiltMenu()
     return if (fromStart) withOpenOrderNotice(counted, ctx) else counted
+}
+
+/** Nada do que ele pediu a loja tem agora: diz o que acabou e mostra o que ainda tem. */
+private fun soldOutList(base: OrderConversationState, names: List<String>, ctx: OrderTurnContext): OrderDecision.Reply? {
+    if (names.isEmpty()) return null
+    val list = openCategories(base, ctx, page = 0)
+    val reply = list.reply as? OrderReply.ChooseProduct ?: return null
+    val only = names.singleOrNull() ?: return list.alsoSoldOut(names)
+    return list.copy(next = list.next.copy(soldOutUnseen = only), reply = reply.copy(outOfStockItem = only))
+}
+
+/** A resposta diz também que [names] acabou, e a falta fica guardada até o cliente ver. */
+internal fun OrderDecision.Reply.alsoSoldOut(names: List<String>): OrderDecision.Reply {
+    if (names.isEmpty()) return this
+    val told = next.soldOutUnseen?.split(", ").orEmpty()
+    return copy(next = next.copy(soldOutUnseen = (told + names).distinct().joinToString(", "))).tellingSoldOut()
+}
+
+internal fun OrderDecision.Reply.tellingSoldOut(): OrderDecision.Reply {
+    // Se voltou ao estoque e entrou no pedido, não acabou.
+    val gone = next.soldOutUnseen?.split(", ")?.filter { name -> next.cart.none { it.productName == name } }?.joinToString(", ")
+    val screen = (reply as? OrderReply.WithSoldOut)?.inner ?: reply
+    return if (gone.isNullOrEmpty() || screen == null) this else copy(reply = OrderReply.WithSoldOut(gone, screen))
 }
 
 private fun quickItems(
