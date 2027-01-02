@@ -23,6 +23,7 @@ import com.barberflow.app.data.ConversationPreferencesEntity
 import com.barberflow.app.data.DataMaintenanceLock
 import com.barberflow.app.data.InboundEventEntity
 import com.barberflow.app.data.OutboxEntity
+import com.barberflow.app.data.mayHaveArrived
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
@@ -140,7 +141,8 @@ class OperationalMessageProcessor(
                     val lost = state.items.filter { it.isConfirmation }
                         .flatMap { it.confirmationIds.ifEmpty { listOf(it.outboxId) } }
                         .mapNotNull { db.dao().outboxMessage(it) }
-                        .filter { it.state == "FAILED" || it.state == "CANCELLED" }
+                        // A que a dona já conferiu pode ter chegado: avisar que não saiu a faria mandar de novo.
+                        .filter { (it.state == "FAILED" && !it.mayHaveArrived()) || it.state == "CANCELLED" }
                     warnUnsentConfirmations(state.expectedClient, lost, state.erasedClientIdSet)
                 }
             } catch (error: Exception) {

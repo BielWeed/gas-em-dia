@@ -288,6 +288,36 @@ class CanceladoDuranteAGravacaoTest : OwnerNoticeHarness() {
         }
     }
 
+    /** O envio pode ter chegado e a dona já conferiu: dizer "não foi enviada" a faria mandar de novo. */
+    @Test(timeout = 30_000)
+    fun `confirmacao que a dona ja conferiu nao avisa quando o servico para`() {
+        runBlocking {
+            val confirm = confirmationStaysQueued()
+            var valid = true
+            var checked = false
+            val service = CoroutineScope(Job() + Dispatchers.IO)
+            val processor = proc(
+                adapter = object : MessagingAdapter {
+                    override suspend fun send(conversationId: String, body: String): SendResult {
+                        valid = false
+                        throw java.io.IOException("caiu no meio do envio")
+                    }
+                },
+                notificationDismissed = {
+                    checked = true
+                    assertEquals(1, db.dao().acknowledgeUncertainOutbox())
+                    service.cancel()
+                    awaitCancellation()
+                },
+                snapshotCurrent = { valid },
+            )
+            service.launch { processor.process(confirm) }.join()
+            assertTrue("o serviço precisa parar durante a conferência", checked)
+            assertEquals("FAILED", db.dao().outboxMessage("reply:conf")?.state)
+            assertTrue(settings.dismissedConfirmationWarnings.isEmpty())
+        }
+    }
+
     @Test(timeout = 30_000)
     fun `servico encerrado com a confirmacao ainda na fila nao avisa a toa`() {
         runBlocking {
