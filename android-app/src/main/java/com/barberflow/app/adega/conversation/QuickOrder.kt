@@ -19,7 +19,11 @@ internal data class WantedItem(val offer: MenuOffer, val quantity: Int?, val swa
 
 internal sealed interface QuickOrder {
     /** [soldOut] = o que ele pediu no mesmo balão e acabou: o resto entra, e a falta é dita. */
-    data class Items(val items: List<WantedItem>, val soldOut: List<String> = emptyList()) : QuickOrder
+    data class Items(val items: List<WantedItem>, val soldOut: List<String> = emptyList()) : QuickOrder {
+        /** O único item do balão. Com outro em falta são dois: "um gás e mais uma água" não é "mais um gás". */
+        val only: WantedItem? get() = items.singleOrNull()?.takeIf { soldOut.isEmpty() }
+        val several: Boolean get() = items.size + soldOut.size > 1
+    }
 
     /** Pediu o que a loja tem no cardápio, mas acabou tudo o que ele pediu. */
     data class SoldOut(val names: List<String>) : QuickOrder
@@ -154,7 +158,7 @@ internal fun parseQuickOrder(text: String, ctx: OrderTurnContext): QuickOrder? {
     if (items.isEmpty()) return unclear()
     // "Gás e água": um de cada, à vista no carrinho. Um item só, sem número, ainda pergunta quantos.
     val unsaid = items.count { it.quantity == null }
-    val counted = if (unsaid > 1 || (unsaid == 1 && items.size > 1)) items.map { it.copy(quantity = it.quantity ?: 1) } else items
+    val counted = if (unsaid > 1 || (unsaid == 1 && items.size + gone.size > 1)) items.map { it.copy(quantity = it.quantity ?: 1) } else items
     return QuickOrder.Items(counted, gone.toList())
 }
 
@@ -289,8 +293,8 @@ internal fun quickOrder(
     val fromStart = state.step == OrderStep.MAIN_MENU
     if (fromStart) newOrderBlocked(state, ctx)?.let { return it }
     val base = if (fromStart) state.forNewOrder() else state
-    val entered = (parsed as? QuickOrder.Items)?.items?.let { items ->
-        quickItems(base.guessing(items), items, asksPrice(text), saysMore(text), fromStart, ctx, add)
+    val entered = (parsed as? QuickOrder.Items)?.let { order ->
+        quickItems(base.guessing(order.items), order, asksPrice(text), saysMore(text), fromStart, ctx, add)
     }
     val shown = entered?.alsoSoldOut(parsed.soldOutNames) ?: soldOutList(base, parsed.soldOutNames, ctx) ?: return null
     if (shown.next.step == OrderStep.HANDOFF) return shown
@@ -323,15 +327,16 @@ internal fun OrderDecision.Reply.tellingSoldOut(): OrderDecision.Reply {
 
 private fun quickItems(
     base: OrderConversationState,
-    items: List<WantedItem>,
+    order: QuickOrder.Items,
     price: Boolean,
     more: Boolean,
     fromStart: Boolean,
     ctx: OrderTurnContext,
     add: (OrderConversationState, Int) -> OrderDecision.Reply,
 ): OrderDecision.Reply? {
+    val items = order.items
     val inCart = items.filter { item -> base.cart.any { it.productId == item.offer.product.id } }
-    val only = items.singleOrNull()
+    val only = order.only
     // Sem quantidade, pergunta de preço, ou item que já está no pedido (mensagem reenviada não soma de novo): só pergunta quantos.
     // "Mais um gás" já diz quantos somar.
     val addsMore = more && only?.quantity != null && !price
@@ -350,7 +355,7 @@ private fun quickItems(
         val before = base.cart.filter { it.productId == only?.offer?.product?.id }.sumOf { it.quantity }
         return applied(base, items.map { it.copy(quantity = before + (it.quantity ?: 1)) }, ctx, add)
     }
-    return addItems(base, items, fromStart, ctx, add)
+    return addItems(base, items, fromStart, ctx, add, several = order.several)
 }
 
 /** O item já está no pedido: o número que vier é o total, como em "Mudar quantidade", e não soma. */
@@ -389,6 +394,7 @@ internal fun addItems(
     fromStart: Boolean,
     ctx: OrderTurnContext,
     add: (OrderConversationState, Int) -> OrderDecision.Reply,
+    several: Boolean = items.size > 1,
 ): OrderDecision.Reply {
     var state = base
     val refused = mutableListOf<Pair<WantedItem, OrderDecision.Reply>>()
@@ -407,7 +413,7 @@ internal fun addItems(
         val asked = openQuantityForOffer(state, ctx, item.offer, fromText = true)
         val reply = if (asked.next.step == OrderStep.QUANTITY) add(asked.next, item.quantity ?: 1) else asked
         // Ele pediu mais de um: a pergunta diz de qual fala, e o que já entrou.
-        val clear = if (items.size > 1) reply.about(item).keeping(state.cart.told()) else reply
+        val clear = if (several) reply.about(item).keeping(state.cart.told()) else reply
         return clear.refusing(refused.dropLast(1))
     }
     val cart = state.cart.flatMap { line ->

@@ -107,17 +107,18 @@ internal fun changeOrder(
 ): OrderDecision.Reply? {
     val text = ANOTHER.replace(written, "mais um ")
     val order = parseQuickOrder(SAME_ORDER_START.replace(text, ""), ctx) as? QuickOrder.Items
-    return changeOrder(before, text, order?.items, ctx, unseen, add)?.alsoSoldOut(order.soldOutNames)
+    return changeOrder(before, text, order, ctx, unseen, add)?.alsoSoldOut(order.soldOutNames)
 }
 
 private fun changeOrder(
     before: OrderConversationState,
     text: String,
-    items: List<WantedItem>?,
+    order: QuickOrder.Items?,
     ctx: OrderTurnContext,
     unseen: Boolean,
     add: (OrderConversationState, Int) -> OrderDecision.Reply,
 ): OrderDecision.Reply? {
+    val items = order?.items
     val state = before.guessing(items.orEmpty())
     val afterBottle = unseen && state.step in STEPS_AFTER_BOTTLE
     if (ctx.sellsAlcohol || (state.step !in STEPS_TAKING_MORE && !afterBottle)) return null
@@ -137,7 +138,7 @@ private fun changeOrder(
     if (asked != null && parseEmpties(text, asked, state.askingEmptyCount) != null) return null
 
     if (state.step == OrderStep.QUANTITY) {
-        if (items != null) return besideTheQuantity(state, items, text, unseen, ctx, add)
+        if (order != null) return besideTheQuantity(state, order, text, unseen, ctx, add)
         val kind = ctx.catalog.products.firstOrNull { it.id == state.selectedProductId }?.let { goodsOf(it.name).kind }
         // "Quanto tá o gás?" e logo "quero 2".
         val refused = state.refusedQuantityUnseen?.takeIf { saysMore(text) } ?: 0
@@ -150,10 +151,10 @@ private fun changeOrder(
         val clear = unseen || saysCorrection(text) || number > current
         return if (clear && (unseen || !state.askingEmptyCount || writtenKind(text) == only.kind)) withQuantity(state, only, number, ctx, add) else null
     }
-    if (items == null || (afterBottle && items.any { it.quantity == null && state.cart.sameKindAs(it.offer) == null })) return null
+    if (order == null || items == null || (afterBottle && items.any { it.quantity == null && state.cart.sameKindAs(it.offer) == null })) return null
 
     val (known, new) = items.partition { item -> state.cart.quantityOf(item.offer) > 0 }
-    if (new.isEmpty() && known.size == 1) {
+    if (new.isEmpty() && order.only != null) {
         val item = known.single()
         val said = item.quantity ?: return null
         val line = state.cart.first { it.productId == item.offer.product.id }
@@ -165,7 +166,7 @@ private fun changeOrder(
             else -> null
         }
     }
-    new.singleOrNull()?.takeIf { known.isEmpty() && !adds(text) }?.let { item ->
+    order.only?.takeIf { known.isEmpty() && !adds(text) }?.let { item ->
         val line = state.cart.sameKindAs(item.offer) ?: return@let
         // O carrinho aparece antes da entrega, para ele conferir os dois tamanhos.
         val checked = state.copy(afterBottle = AfterBottle.CART)
@@ -179,18 +180,19 @@ private fun changeOrder(
     if (new.any { it.quantity == null && (!unseen || state.cart.sameKindAs(it.offer) != null) }) return null
 
     // "2 gás e uma água" depois de "um gás": o número novo vale, e a água entra. "Mais um gás e uma água" soma os dois.
-    return applied(state, wantedTotals(state, items, text, unseen, ctx) ?: return null, ctx, add)?.keepingFlowOf(state)
+    return applied(state, wantedTotals(state, order, text, unseen, ctx) ?: return null, ctx, add, order.several)?.keepingFlowOf(state)
 }
 
 /** Quanto deve haver de cada item; `null` = com a pergunta na tela, um número trocado sem "mais" pode ser outra conversa. */
 private fun wantedTotals(
     state: OrderConversationState,
-    items: List<WantedItem>,
+    order: QuickOrder.Items,
     text: String,
     unseen: Boolean,
     ctx: OrderTurnContext,
 ): List<WantedItem>? {
-    val sums = summedProducts(items, text, ctx)
+    val items = order.items
+    val sums = summedProducts(order, text, ctx)
     val changes = items.any { item ->
         val inCart = state.cart.quantityOf(item.offer)
         item.offer.product.id !in sums && inCart > 0 && item.quantity != null && item.quantity != inCart
@@ -199,8 +201,8 @@ private fun wantedTotals(
 }
 
 /** "Mais um gás e uma água" soma os dois; em "uma água e mais um gás", o "mais" é do gás. */
-private fun summedProducts(items: List<WantedItem>, text: String, ctx: OrderTurnContext): Set<String> {
-    if (LEADING_MORE.containsMatchIn(text) || (items.size == 1 && saysMore(text))) return items.map { it.offer.product.id }.toSet()
+private fun summedProducts(order: QuickOrder.Items, text: String, ctx: OrderTurnContext): Set<String> {
+    if (LEADING_MORE.containsMatchIn(text) || (order.only != null && saysMore(text))) return order.items.map { it.offer.product.id }.toSet()
     val after = MORE_IN_THE_MIDDLE.find(text)?.let { text.substring(it.range.last) } ?: return emptySet()
     return (parseQuickOrder(after, ctx) as? QuickOrder.Items)?.items.orEmpty().map { it.offer.product.id }.toSet()
 }
@@ -221,6 +223,7 @@ internal fun applied(
     totals: List<WantedItem>,
     ctx: OrderTurnContext,
     add: (OrderConversationState, Int) -> OrderDecision.Reply,
+    several: Boolean = totals.size > 1,
 ): OrderDecision.Reply? {
     var base = state
     val entered = mutableListOf<WantedItem>()
@@ -241,7 +244,7 @@ internal fun applied(
     }
     val last = refused.last().first
     val asked = tried(base, last, last.quantity ?: 1, ctx, add) ?: return null
-    return (if (totals.size > 1) asked.about(last) else asked).keeping(base.cart.told()).refusing(refused.dropLast(1))
+    return (if (several) asked.about(last) else asked).keeping(base.cart.told()).refusing(refused.dropLast(1))
 }
 
 /** "1 Gás P13, 2x Água 20 L". */
@@ -277,7 +280,7 @@ internal fun OrderDecision.Reply.refusing(items: List<Pair<WantedItem, OrderDeci
 /** Com "quantos?" aberto para um item, o outro entra e a pergunta volta. */
 private fun besideTheQuantity(
     state: OrderConversationState,
-    written: List<WantedItem>,
+    order: QuickOrder.Items,
     text: String,
     unseen: Boolean,
     ctx: OrderTurnContext,
@@ -287,17 +290,17 @@ private fun besideTheQuantity(
     val variantId = state.selectedVariantId ?: return null
     val asked = ctx.catalog.offer(productId, variantId, state.selectedTemperature ?: return null) ?: return null
     // "3 gás" não coube e ele ainda não viu: "mais um gás" são 4, e a recusa é dita de novo.
-    val refused = state.refusedQuantityUnseen?.takeIf { productId in summedProducts(written, text, ctx) } ?: 0
-    val items = written.map { if (it.offer.product.id == productId) it.copy(quantity = it.quantity?.plus(refused)) else it }
-    if (items.singleOrNull()?.offer?.product?.id == productId) return items.single().quantity?.let { add(state, it) }
+    val refused = state.refusedQuantityUnseen?.takeIf { productId in summedProducts(order, text, ctx) } ?: 0
+    val items = order.items.map { if (it.offer.product.id == productId) it.copy(quantity = it.quantity?.plus(refused)) else it }
+    if (order.only?.offer?.product?.id == productId) return items.single().quantity?.let { add(state, it) }
     val clean = state.copy(selectedProductId = null, selectedVariantId = null, selectedTemperature = null)
     if (items.none { state.cart.quantityOf(it.offer) > 0 } && items.any { it.offer.product.id == productId }) {
-        return addItems(clean, items, fromStart = false, ctx, add)
+        return addItems(clean, items, fromStart = false, ctx, add, order.several)
     }
-    val totals = wantedTotals(clean, items, text, unseen, ctx) ?: return null
+    val totals = wantedTotals(clean, order.copy(items = items), text, unseen, ctx) ?: return null
     // O balão disse também quantos do item perguntado: não há mais o que perguntar.
-    if (items.any { it.offer.product.id == productId }) return applied(clean, totals, ctx, add)
-    val other = items.singleOrNull()
+    if (items.any { it.offer.product.id == productId }) return applied(clean, totals, ctx, add, order.several)
+    val other = order.only
     if (other != null && other.offer.goods.kind == asked.goods.kind && asked.goods.kind != GoodsKind.OTHER && !adds(text) &&
         (other.quantity == null || swapsSize(text, other.quantity, state.guessedProductId == productId, current = null))
     ) {

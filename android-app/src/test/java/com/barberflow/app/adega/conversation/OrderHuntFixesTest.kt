@@ -350,6 +350,40 @@ class OrderHuntFixesTest {
         }
     }
 
+    /** A falta de um item não muda os outros: o pedido fica igual ao de tudo em estoque, menos o que acabou. */
+    @Test
+    fun `item em falta no balao nunca muda a quantidade nem o tamanho dos outros`() {
+        val firsts = listOf("um gás", "2 gás", "3 gás", "um p45", "2 águas", "gás", "um gás|tenho", "um gás|tenho|voltar", "2 águas|tenho os 2|voltar")
+        val nexts = listOf(
+            "um gás e mais uma água", "2 gás e mais uma água", "um gás e uma água também", "um gás e uma água", "mais um gás e uma água",
+            "uma água e mais um gás", "um p45 e uma água", "água e p45", "gás e água", "na verdade 2 gás e uma água", "um p13 e mais uma água também",
+            "um p45 e mais um gás", "é um p45 e uma água", "2 gás e um p45", "3 águas e mais um p45", "outro gás e uma água",
+        )
+        val wrong = mutableListOf<String>()
+        for ((gone, name) in listOf("p-agua-20l" to "Água 20 L", "p-gas-p13" to "Gás P13", "p-gas-p45" to "Gás P45"))
+            for (first in firsts) for (next in nexts) for (mode in listOf("visto", "rajada", "novo")) {
+                fun cart(p: GasPhone): Map<String, Int>? {
+                    val before = first.split("|")
+                    if (mode == "novo") {
+                        if (before.size > 1) return null
+                        p.all(first, next, "João")
+                    } else {
+                        p.known().all(*before.toTypedArray())
+                        if (mode == "visto") p.say(next) else p.burst(next)
+                    }
+                    return p.state.cart.groupBy { it.productName }.mapValues { (_, lines) -> lines.sumOf { it.quantity } }
+                }
+                val all = cart(GasPhone()) ?: continue
+                // Sem o item desde o começo a conversa é outra.
+                if (GasPhone().known().apply { all(*first.split("|").toTypedArray()) }.let { p -> p.state.cart.any { it.productName == name } || p.state.selectedProductId == gone }) continue
+                val short = cart(without(gone)).orEmpty()
+                val more = short.filter { (product, count) -> count > (all[product] ?: 0) }
+                val swapped = all.keys - short.keys - name
+                if (more.isNotEmpty() || swapped.isNotEmpty() || (short != all - name)) wrong += "$name em falta, $mode: $first / $next: $short, e com tudo $all"
+            }
+        assertTrue("${wrong.size}:\n" + wrong.joinToString("\n"), wrong.isEmpty())
+    }
+
     @Test
     fun `dois itens em falta no mesmo balao sao ditos os dois`() {
         val both = withStocks("p-gas-p13" to 0, "p-agua-20l" to 0).known().apply { say("um gás e uma água") }
@@ -376,6 +410,8 @@ class OrderHuntFixesTest {
         assertTrue(later, later.contains("Só temos *1* de *Gás P13*"))
         val limit = known().say("60 gás e uma água")
         assertTrue(limit, limit.contains("Para *Gás P13*, o limite é de até *50 unidades*"))
+        val gone = withStocks("p-gas-p13" to 1, "p-agua-20l" to 0).known().say("2 gás e 2 águas")
+        assertTrue(gone, gone.contains("Acabou agorinha: *Água 20 L*") && gone.contains("Só temos *1* de *Gás P13*"))
         // Um item só continua como era.
         assertTrue(withStock("p-gas-p13", 1).known().say("2 gás").contains("Só temos *1*. Quantas você quer?"))
     }
