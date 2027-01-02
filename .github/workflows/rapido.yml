@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 1a62629a9a18bfc4aa7761ff37446a81850d854f
+          ref: f181f7387fd7f0be10d6326fe73b1db35b99aaca
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -32,11 +32,11 @@ jobs:
         with:
           cache-read-only: true
       - if: matrix.codigo == 'antes'
-        run: git checkout 9da19cd -- android-app/src/main
+        run: git checkout 1a62629 -- android-app/src/main
       - name: Testes
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :android-app:testDebugUnitTest --tests 'com.barberflow.app.messaging.DevolverComBancoOcupadoTest' --tests 'com.barberflow.app.messaging.ReconexaoRelogio0451Test' --tests 'com.barberflow.app.messaging.StoreRequestAlertsTest'
+          ./gradlew --no-daemon :android-app:testDebugUnitTest --tests 'com.barberflow.app.adega.conversation.*'
       - if: always()
         run: |
           python3 - <<'PY'
