@@ -128,7 +128,7 @@ Depois, num celular com a versão anterior: **Instalação › Atualizações �
 
 **Pule o passo 1**, que montaria outro arquivo: use o APK já conferido e ensaiado, com este SHA-256 no passo 2. Se não bater, pare.
 
-`8ed619e6c753abbef273dbefddc881a63a0dfba1e1c41c19cf79f9de4909df67`
+`8170060899e44b912d80b3345c5bd964cb8fe88bf5b08a2fb7a169d8a6a0b823`
 
 Depois crie a Release (passo 4) e assine com `--primeira`. Esta forma não tem as travas do script: confira a hora do computador, a versão no
 endereço e a data de validade que a ferramenta mostra.
